@@ -375,9 +375,9 @@ def show_item(x, indent):
     return pad + show(x)
 
 
-HEADER = ''';; %(name)s --- Pony's grammar, as ponyc parses it
+HEADER = ''';; The grammar --- Pony's grammar, as ponyc parses it
 ;;
-;; The tokens and productions of ponyc %(commit)s, made from its
+;; The tokens and productions of ponyc (source, below), made from its
 ;; lexer.c and parser.c, with ponyc's own names.  A production reads
 ;; its items in order:
 ;;
@@ -458,8 +458,7 @@ def main(argv):
         return 1
 
     version = ponyc_version(ponyc)
-    out_name = os.path.basename(argv[2]) if len(argv) == 3 else 'pony.grammar'
-    parts = [HEADER % {'name': out_name, 'commit': '%s (%s)' % (version, git_commit(ponyc))}]
+    parts = [HEADER]
     parts.append('(format 1)\n(pony "%s")\n(source "ponyc %s, commit %s")\n'
                  % (version, version, git_commit(ponyc)))
 

@@ -87,8 +87,10 @@ case $name in
     step "make test" make -s -C "$work" test
     goals() {
       cp "$work/spec/$release/$release.goals" "$work/goals.before"
+      # The answers, not the comments: a header a newer goals file has
+      # needn't wait for the pinned Shanks to write it.
       make -s -C "$work" rules > /dev/null 2>&1 &&
-        diff -u "$work/goals.before" "$work/spec/$release/$release.goals" > "$work/goals.diff" ||
+        diff -u <(grep -v '^;' "$work/goals.before") <(grep -v '^;' "$work/spec/$release/$release.goals") > "$work/goals.diff" ||
         { echo "  the goals made from the rules differ from $release.goals:"; head -20 "$work/goals.diff"; return 1; }
     }
     step "goals made from the rules are $release.goals" goals

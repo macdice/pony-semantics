@@ -1,5 +1,5 @@
 ;; -*- mode: lisp -*-
-;; The messages ponyc 0.78.2 reports, with the pass that reports each.
+;; The messages ponyc reports, with the pass that reports each.
 ;; Written by tools/spec-errors from ponyc's source and its tests;
 ;; see README.md beside this file.  Edit the tool, not this file.
 ;;

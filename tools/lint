@@ -11,11 +11,18 @@ Its header, (pony "VERSION") or (ponyc "VERSION"), if it has one, must
 name the release whose directory it is in, and (format N) must be a
 number.  Files without a header are listed, as a warning.
 
+The release is named nowhere else in them: not in comments, not in
+strings.  Everything in a release's directory describes that release, so
+it says just "ponyc", and two releases' directories differ only where
+what they describe does.  (Only those headers and the grammar's (source
+"ponyc VERSION, commit ...") may name it; its README's title too.)
+
 This checks only that the files can be read, by any reader of the shared
 subset (Emacs Lisp's, Scheme's).  Whether they mean what ponyc does is
 for the implementations to check: see CONTRIBUTING.md.
 
-Exit status 1 if any file is unreadable or names another release.
+Exit status 1 if any file is unreadable, names another release, or
+names its release outside its header.
 """
 
 import os
@@ -103,6 +110,10 @@ def lint_release(release):
             print('%s: %s' % (rel, e))
             bad += 1
             continue
+        for ln, text in enumerate(open(p, encoding='utf-8').read().split('\n'), 1):
+            if version in text and not re.match(r'^\((pony|ponyc|source) "', text):
+                print('%s:%d: names the release: %s' % (rel, ln, text.strip()[:100]))
+                bad += 1
         heads = {h: (ln, v) for ln, h, v in forms[:5] if h in ('pony', 'ponyc', 'format')}
         named = heads.get('pony') or heads.get('ponyc')
         if named is None:
