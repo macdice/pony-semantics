@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Check the links from a release's rules to ponyc's messages.
+
+Usage: tools/check-errors [--none] [--unreported] [pony-VERSION...]
+
+A rule that reports errors has a (source error ...) for each of its
+expect premises, in order, that names the entries of the .errors file
+the message is: rules-format-4.md says how.  This checks that each rule
+has as many as it has expects, that the entries named are there, and
+that the message, where the rule writes it out, could be part of each.
+
+--none lists the expects that say ponyc has no such message.
+--unreported lists the messages of the passes up to final that no rule
+names, which are the parser's, those the checks around the rules make,
+and those that nothing here gives yet.
+
+Exit status 1 if any link is wrong.
+"""
+
+import functools
+import importlib.machinery
+import importlib.util
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader('check_trees', os.path.join(HERE, 'tools', 'check-trees'))
+trees = importlib.util.module_from_spec(importlib.util.spec_from_loader('check_trees', loader))
+loader.exec_module(trees)           # for its reader
+
+LINE = re.compile('─+|-{3,}')
+DIRECTIVE = re.compile(r'%(?:\.\*)?[a-z]+')
+
+
+def could_be(message, entry):
+    """Whether what the format MESSAGE gives could be part of what the
+    format ENTRY does, any text standing for a directive of either."""
+    a = '\0' + DIRECTIVE.sub('\0', message) + '\0'
+    b = DIRECTIVE.sub('\0', entry)
+
+    @functools.lru_cache(None)
+    def fit(i, j):
+        if i == len(a) and j == len(b):
+            return True
+        if i < len(a) and a[i] == '\0' and (fit(i + 1, j) or j < len(b) and fit(i, j + 1)):
+            return True
+        if j < len(b) and b[j] == '\0' and (fit(i, j + 1) or i < len(a) and fit(i + 1, j)):
+            return True
+        return i < len(a) and j < len(b) and a[i] == b[j] != '\0' and fit(i + 1, j + 1)
+    return fit(0, 0)
+
+
+def judgments(forms):
+    for f in forms:
+        if isinstance(f, list) and 'judgment' in [x for x in f[:5] if trees.is_sym(x)]:
+            rest = f[f.index('judgment') + 1:]
+            name = rest[0] if trees.is_sym(rest[0]) else rest[0][0]
+            yield name, [r for r in rest if isinstance(r, list) and r[0] == 'rule']
+
+
+def expects(x):
+    """The expect premises in X, in the order they are written."""
+    if isinstance(x, trees.Pair):
+        x = x.items
+    if isinstance(x, list):
+        if x and trees.is_sym(x[0]) and x[0] == 'expect':
+            yield x
+        for y in x:
+            yield from expects(y)
+
+
+def rule_name(r):
+    for i, x in enumerate(r):
+        if trees.is_sym(x) and LINE.fullmatch(x) and i > 0 and i + 2 < len(r):
+            return r[i + 1]
+    return r[1]
+
+
+def check(release, none, unreported):
+    path = os.path.join(HERE, release, release)
+    entries, order = {}, []
+    for f in trees.read(open(path + '.errors', encoding='utf-8').read()):
+        if f[0] == 'passes':
+            order = f[1:]
+        elif f[0] == 'error':
+            parts = {p[0]: p[1:] for p in f[2:]}
+            entries['ponyc:' + parts['source'][0]] = (f[1], parts['pass'][0])
+    bad = total = without = 0
+    named = set()
+
+    def wrong(where, what):
+        nonlocal bad
+        bad += 1
+        print('%s: %s: %s' % (release, where, what))
+    for judgment, rules in judgments(trees.read(open(path + '.rules', encoding='utf-8').read())):
+        for r in rules:
+            where = '%s/%s' % (judgment, rule_name(r))
+            es = list(expects(r))
+            links = [x[2:] for x in r if isinstance(x, list) and x[:2] == ['source', 'error']]
+            total += len(es)
+            if len(es) != len(links):
+                wrong(where, '%d expects, but %d (source error ...)' % (len(es), len(links)))
+                continue
+            for i, (e, link) in enumerate(zip(es, links), 1):
+                here = '%s, expect %d' % (where, i)
+                if not link:
+                    wrong(here, 'its (source error) names nothing')
+                elif link[0] == 'none':
+                    without += 1
+                    if none:
+                        print('%s: %s%s' % (here, trees.short(e[2]), ''.join('\n  ' + n for n in link[1:])))
+                else:
+                    for l in link:
+                        named.add(l)
+                        if l not in entries:
+                            wrong(here, 'no entry %s in .errors' % l)
+                        elif not could_be(e[2], entries[l][0]):
+                            wrong(here, '%s is %s, not %s' % (l, trees.show(entries[l][0]), trees.show(e[2])))
+    front = [l for l, (_, p) in entries.items() if order.index(p) <= order.index('final')]
+    left = [l for l in front if l not in named]
+    if unreported:
+        for l in left:
+            print('%s (%s): %s' % (l, entries[l][1], entries[l][0]))
+    print('check-errors: %s: %d expects, %d with no message of ponyc\'s, %d links wrong; '
+          'the rules name %d of the %d messages up to the final pass'
+          % (release, total, without, bad, len(front) - len(left), len(front)))
+    return bad
+
+
+def main(argv):
+    args = argv[1:]
+    options = {a for a in args if a.startswith('--')}
+    if options - {'--none', '--unreported'}:
+        sys.exit(__doc__)
+    releases = [a for a in args if not a.startswith('--')] or sorted(
+        r for r in os.listdir(HERE) if r.startswith('pony-') and os.path.isdir(os.path.join(HERE, r)))
+    return 1 if sum(check(r, '--none' in options, '--unreported' in options) for r in releases) else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

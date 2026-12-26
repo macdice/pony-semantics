@@ -2882,8 +2882,11 @@
     (⊢ᵀ (nom x args) q '(unknown)))
   (rule
     (source reverse-engineered "ponyc:pass/flatten.c:298" "ponyc:pass/flatten.c:309")
+    (source error "ponyc:pass/names.c:91")
+    (source error "ponyc:pass/flatten.c:298")
+    (source error "ponyc:pass/flatten.c:309")
     (when (∈ (short-name x) (dom Δ)))
-    (expect (if (null? args)) "type parameters can't have type arguments")
+    (expect (if (null? args)) "can't qualify a type parameter with type arguments")
     ;; A capability written on one can only be its constraint's.
     (≡ k (node-part T cap))
     (expect (if (or q (not k) (not (Δ (short-name x))) (= k (param-cap (short-name x)))))
@@ -2902,6 +2905,7 @@
                          (node-part T eph)))))
   (rule
     (source reverse-engineered "ponyc:type/reify.c:497")
+    (source error "ponyc:type/reify.c:497")
     (when (entity x))
     (expect (unless (any T ∈ args (and (= (head T) 'lambdatype) (node-part T bare))))
             "a bare type cannot be used as a type argument")
@@ -2918,6 +2922,7 @@
     (⊢ᵀ (@ T (nom x args)) q τ))
   (rule
     (source reverse-engineered "ponyc:pass/names.c:235")
+    (source error "ponyc:pass/names.c:235")
     (expect (if (or q (context partial-world)))
             "can't find definition of '%s'"
             (short-name x))
@@ -2991,12 +2996,14 @@
   (rule
     (source reverse-engineered "ponyc:expr/reference.c:358"
                                 "ponyc:type/reify.c:270")
+    (source error "ponyc:expr/reference.c:358" "ponyc:type/reify.c:270")
     (when (< (length τs) (length (remove (_ _ d) ∈ (entity-part en tparams) d))))
     (expect (if (and (context inferring-targs) (null? τs))) "not enough type arguments")
     ─── TypeArgs-TooFew
     (⊢ᵗᵃ en τs q))
   (rule
     (source reverse-engineered "ponyc:type/reify.c:226")
+    (source error "ponyc:type/reify.c:226")
     (when (> (length τs) (length (entity-part en tparams))))
     (expect (if (<= (length τs) (length (entity-part en tparams))))
             "too many type arguments")
@@ -3004,6 +3011,7 @@
     (⊢ᵗᵃ en τs q))
   (rule
     (source reverse-engineered "ponyc:expr/reference.c:1070")
+    (source error "ponyc:expr/reference.c:1070")
     ;; NullablePointer's type argument must be a struct, or its own type
     ;; parameter (ponyc's expr_nominal).
     (≡ σ (first τs))
@@ -3074,6 +3082,9 @@
     (source reverse-engineered "ponyc:pass/flatten.c:538")
     (source issue "ponylang/ponyc#7048"
                    "ponylang/ponyc#7145")
+    (source error "ponyc:pass/flatten.c:538")
+    (source error "none" "a later ponyc's")
+    (source error "none" "a later ponyc's")
     (≡ k (node-part T cap))
     (expect (unless (and k (= (first τ) 'tuple)))
             "can't apply a capability to a tuple type alias")
@@ -3149,12 +3160,14 @@
   (source reverse-engineered "ponyc:type/reify.c:485")
   (rule
     (source reverse-engineered "ponyc:type/reify.c:588")
+    (source error "ponyc:type/reify.c:588")
     (when (= (first (nth 0 c)) 'arrow) (= (first (nth 2 c)) 'nom) (not (mentions-param (nth 2 c))))
     (expect (⊢ᶜᵒⁿᵃ (nth 0 c) (nth 2 c)) "type argument is outside its constraint")
     ─── Constraint-Arrow
     (⊢ᶜᵒⁿ c))
   (rule
     (source reverse-engineered "ponyc:type/reify.c:588")
+    (source error "ponyc:type/reify.c:588")
     (when (= (first (nth 0 c)) 'param) (= (first (nth 2 c)) 'param))
     (expect (if (within-constraint (nth 0 c) (nth 2 c)))
             "type argument is outside its constraint")
@@ -3162,6 +3175,7 @@
     (⊢ᶜᵒⁿ c))
   (rule
     (source reverse-engineered "ponyc:type/reify.c:588")
+    (source error "ponyc:type/reify.c:588")
     (when (definitely-outside (nth 0 c) (nth 2 c)))
     (expect (if nil) "type argument is outside its constraint")
     ─── Constraint-Invariant
@@ -3174,6 +3188,7 @@
     (⊢ᶜᵒⁿ c))
   (rule
     (source reverse-engineered "ponyc:type/reify.c:588")
+    (source error "ponyc:type/reify.c:588")
     (expect (if (within-constraint (nth 0 c) (nth 2 c)))
             "type argument is outside its constraint")
     ─── Constraint
@@ -3497,6 +3512,7 @@
   (source reverse-engineered "ponyc:pass/typealias_recursion.c:1387"
                              "ponyc:pass/typealias_recursion.c:1110")
   (rule
+    (source error "ponyc:pass/typealias_recursion.c:1039")
     (≡ S (alias-scc E))
     (≡ first-here
        (not (any D ∈ S
@@ -3708,6 +3724,9 @@
   (rule
     (source reverse-engineered "ponyc:pass/syntax.c:517" "ponyc:pass/syntax.c:484"
                                "ponyc:pass/flatten.c:273")
+    (source error "ponyc:pass/syntax.c:516")
+    (source error "ponyc:pass/syntax.c:483")
+    (source error "ponyc:pass/flatten.c:273")
     (⊢ᵃˡʷ T "a constraint")
     (≡ w (written-shape T))
     (expect (if (≠ w 'tuple)) "tuple types can't be used as type constraints")
@@ -4196,6 +4215,7 @@
   ;; infers nothing: the type parameters need defaults.
   (rule
     (source reverse-engineered "ponyc:type/reify.c:270")
+    (source error "ponyc:type/reify.c:270")
     (≡ ns (map (function first) (method-part m tparams)))
     (when (not (any (_ T) ∈ (method-part m params) (tree-mentions T ns))))
     (expect (if (every (_ _ d) ∈ (method-part m tparams) d))
@@ -4205,6 +4225,8 @@
   (rule
     (source reverse-engineered "ponyc:expr/infer.c:965"
                                 "ponyc:expr/infer.c:1372")
+    (source error "ponyc:expr/infer.c:965")
+    (source error "ponyc:expr/infer.c:1372")
     (≡ ns (map (function first) (method-part m tparams)))
     (≡ ps (map υ ∈ (first (signature m E nil)) (subst-type υ s)))
     (≡ found
@@ -5096,6 +5118,8 @@
   (source reverse-engineered "ponyc:pass/scope.c:16" "ponyc:ast/symtab.c:83")
   (rule
     (source reverse-engineered "ponyc:pass/scope.c:83")
+    (source error "ponyc:pass/scope.c:83" "ponyc:pass/traits.c:832" "ponyc:pass/traits.c:854")
+    (source error "ponyc:pass/scope.c:83")
     (⊢ⁿᵃᵐᵉ x)
     (expect (unless (and (∈ k '(let var param))
                          (≠ x '_)
@@ -5121,6 +5145,7 @@
   (source reverse-engineered "ponyc:ast/symtab.c:308")
   (rule
     (source reverse-engineered "ponyc:ast/symtab.c:320")
+    (source error "ponyc:ast/symtab.c:320")
     (∀ v ∈ (remove υ ∈ (filter ζ ∈ (since (Γ env) (length Γ₀))
                          (and (∈ (local-part ζ kind) '(let var)) (≠ (local-part ζ name) '_)))
              (memq υ (Γ reported)))
@@ -5148,6 +5173,7 @@
    capabilities alone differing, ponyc makes them one)."
   (notation "Γ ⊢ a used value may have the type %s")
   (rule
+    (source error "none" "ponyc says that the types don't fit, where the value is used")
     (≡ m (and (∈ (head τ) '(union isect))
               (context value-used)
               (find μ ∈ (rest τ)
@@ -5247,6 +5273,7 @@
   (source reverse-engineered "ponyc:ast/symtab.c:308")
   (rule
     (source reverse-engineered "ponyc:ast/symtab.c:320")
+    (source error "ponyc:ast/symtab.c:320")
     (∀ v ∈ (remove υ ∈ (filter ζ ∈ (filter ζ ∈ (since (Γ env) (length Γ₀))
                                      (and (∈ (local-part ζ kind) '(let var)) (≠ (local-part ζ name) '_)))
                          (uninit-var-p ζ))
@@ -5440,6 +5467,7 @@
   (source reverse-engineered "ponyc:pass/sugar.c:1080")
   (rule
     (source reverse-engineered "ponyc:pass/sugar.c:1090")
+    (source error "ponyc:pass/sugar.c:1090")
     (expect (if (ifdef-possible c)) "use guard condition will never be true")
     ─── Use-Guard
     (⊢ᵘˢᵉ c)))
@@ -5472,6 +5500,10 @@
   (notation "⊢ %s is a good %s name (%s)")
   (source reverse-engineered "ponyc:ast/id.c:6")
   (rule
+    (source error "ponyc:ast/id.c:34" "ponyc:ast/id.c:43" "ponyc:ast/id.c:53"
+                  "ponyc:ast/id.c:57" "ponyc:ast/id.c:66" "ponyc:ast/id.c:70"
+                  "ponyc:ast/id.c:83" "ponyc:ast/id.c:90" "ponyc:ast/id.c:105"
+                  "ponyc:ast/id.c:118" "ponyc:ast/id.c:127")
     (≡ m (id-problem x desc spec))
     (expect (unless m) "%s" m)
     ─── Id-Ok
@@ -5483,6 +5515,7 @@
   (notation "⊢ %s may be a name")
   (source reverse-engineered "ponyc:ast/symtab.c:151")
   (rule
+    (source error "none" "ponyc's symbol table takes it for this, and an assertion fails")
     (expect (unless (and x
                          (symbol? x)
                          (≠ x 'this)
@@ -5633,6 +5666,7 @@
   (source reverse-engineered "ponyc:verify/fun.c:524" "ponyc:pass/refer.c:1178")
   (rule
     (source reverse-engineered "ponyc:pass/verify.c:481")
+    (source error "ponyc:pass/verify.c:481")
     (when k)
     (expect (unless k)
             "can't reassign to a consumed field in an expression if there is a partial call involved")
@@ -5640,6 +5674,7 @@
     (⊢ᶠᶜ π r k))
   (rule
     (source reverse-engineered "ponyc:pass/verify.c:269")
+    (source error "ponyc:pass/verify.c:269")
     (when (= (field-uses r
                          nil
                          (list π
@@ -5656,6 +5691,7 @@
     (⊢ᶠᶜ π r k))
   (rule
     (source reverse-engineered "ponyc:pass/verify.c:335")
+    (source error "ponyc:pass/verify.c:335")
     (when (field-uses r
                       nil
                       (list π
@@ -5678,6 +5714,7 @@
     (⊢ᶠᶜ π r k))
   (rule
     (source reverse-engineered "ponyc:pass/verify.c:371")
+    (source error "ponyc:pass/verify.c:371")
     (when (= (first π) 'this)
           (any b ∈ (called-bodies r nil)
             (any κ ∈ (consumed-paths b)
@@ -5687,6 +5724,7 @@
     ─── FC-Parent-Consumed
     (⊢ᶠᶜ π r k))
   (rule
+    (source error "none")
     (when (reassigns-parent r π))
     (expect (unless (reassigns-parent r π))
             "Cannot reassign parent object of a consumed field before the field is reassigned.")
@@ -5730,6 +5768,7 @@
   (source reverse-engineered "ponyc:pass/refer.c:1983" "ponyc:pass/refer.c:2049")
   (rule
     (source reverse-engineered "ponyc:ast/ast.c:1366")
+    (source error "ponyc:ast/ast.c:1366")
     (∀ entry ∈ (facts-at-exits σs)
       (expect (unless (and (memq (first entry) (map (function first) σ))
                            (rest (rest entry))
@@ -6456,6 +6495,7 @@
     (⊢ (lit v) ε (⊢ˡ 'float ε)))
   (rule
     (source reverse-engineered "ponyc:expr/literal.c:592")
+    (source error "ponyc:expr/literal.c:592")
     (≡ τ (⊢ˡ 'int ε))
     (≡ range (and (= (head τ) 'nom) (integer-ranges (second τ))))
     (expect (if (or (null? range) (and (<= (first range) v) (<= v (second range)))))
@@ -6468,6 +6508,8 @@
   (rule
     (source reverse-engineered "ponyc:expr/reference.c:818"
                                 "ponyc:expr/reference.c:811")
+    (source error "ponyc:expr/reference.c:818")
+    (source error "ponyc:expr/reference.c:811")
     (expect (unless (method-part (context method) bare))
             "can't reference 'this' in a bare method")
     (expect (if (or (context lambda) (≠ (context this-context) 'default)))
@@ -6482,6 +6524,7 @@
            (or (context this) '(unknown)))))
   (rule
     (source reverse-engineered "ponyc:expr/reference.c:515")
+    (source error "ponyc:expr/reference.c:515")
     (expect (unless (context value-used)) "can't read from '_'")
     ─── T-DontCare
     (⊢ (dontcare) ε '(unknown)))
@@ -6493,6 +6536,7 @@
     (⊢ (typeref T) ε (typeref-value T)))
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:358")
+    (source error "ponyc:pass/refer.c:358")
     (when (consumed-field-p e))
     (expect (if nil) "can't use a consumed local or field in an expression")
     ─── T-Field-Consumed
@@ -6518,11 +6562,13 @@
   (rule ─── T-Call
     (⊢ (@ e (call f args named)) ε (⊢⁽⁾ e f args named)))
   (rule
+    (source error "none" "an assertion of ponyc's fails")
     (when (= (first r) 'lit))
     (expect (if nil) "can't do method chaining on a literal number")
     ─── T-Chain-Literal
     (⊢ (chain r . _) ε '(unknown)))
   (rule
+    (source error "none" "an assertion of ponyc's fails")
     (⊢ r nil ρ)
     (expect (if (≠ (head ρ) 'lit)) "can't do method chaining on a literal number")
     (do (⊢ᵐᶜ e ρ x targs args named r))
@@ -6543,6 +6589,7 @@
   ;; those given, as a constructor call does.
   (rule
     (source reverse-engineered "ponyc:pass/flatten.c:332")
+    (source error "ponyc:pass/flatten.c:332")
     (when (= (head r) 'typeref))
     (≡ τᵣ (resolve-inferring (second r)))
     (⊢ᵖᵈ (and τᵣ (∈ (head τᵣ) '(nom param)) (find-method τᵣ x) (first (find-method τᵣ x)))
@@ -6573,6 +6620,13 @@
                                 "ponyc:expr/postfix.c:597"
                                 "ponyc:expr/postfix.c:602"
                                 "ponyc:expr/call.c:607")
+    (source error "ponyc:expr/postfix.c:569")
+    (source error "ponyc:expr/call.c:835" "ponyc:expr/call.c:1141")
+    (source error "ponyc:expr/call.c:1251")
+    (source error "ponyc:type/reify.c:270")
+    (source error "ponyc:expr/postfix.c:597")
+    (source error "ponyc:expr/postfix.c:602")
+    (source error "ponyc:expr/call.c:607")
     (⊢ r nil ρ)
     (expect (if (≠ (head ρ) 'lit)) "can't do partial application on a literal number")
     (≡ found (and (∈ (head ρ) '(nom param)) (find-method ρ x)))
@@ -6612,6 +6666,7 @@
     (⊢ (papp r x targs args named) ε '(unknown)))
   (rule
     (source reverse-engineered "ponyc:expr/reference.c:947")
+    (source error "ponyc:expr/reference.c:947")
     (≡ τs (tuple-types es ε 1))
     (expect (if (∉ '(jump) τs))
             "a tuple can't contain an expression that jumps away with no value")
@@ -6619,6 +6674,7 @@
     (⊢ (tuple . es) ε (cons 'tuple τs)))
   (rule
     (source reverse-engineered "ponyc:expr/array.c:491")
+    (source error "ponyc:expr/array.c:491")
     (≡ η
        (or (and T (⊢ᵀ T nil))
            (and (array-element-type ε nil)
@@ -6668,12 +6724,14 @@
     (⊢ (unop digestof x) ε (builtin USize)))
   (rule
     (source reverse-engineered "ponyc:expr/reference.c:652")
+    (source error "ponyc:expr/reference.c:652")
     (expect (if nil) "the addressof operator can only be used for FFI arguments")
     (⊢ᵃᵈ x ε)
     ─── T-Addressof
     (⊢ (unop addressof x) ε '(unknown)))
   (rule
     (source reverse-engineered "ponyc:expr/literal.c:911")
+    (source error "ponyc:expr/literal.c:911")
     ;; As for binary operators (Op-Infix): matches ponyc, but see
     ;; the note at literal-methods.  Of the unary operators' methods, only
     ;; neg_unsafe (-~) is missing there.
@@ -6703,6 +6761,10 @@
                                 "ponyc:expr/operator.c:959"
                                 "ponyc:expr/operator.c:967"
                                 "ponyc:expr/operator.c:973")
+    (source error "ponyc:expr/reference.c:515")
+    (source error "ponyc:expr/operator.c:959")
+    (source error "ponyc:expr/operator.c:967")
+    (source error "ponyc:expr/operator.c:973")
     (⊢ x nil σ)
     (⊢ʲ σ "a cast operand")
     ;; `as _' gives the value of _, which can't be read (ponyc's
@@ -6744,6 +6806,7 @@
                            (filter ζ ∈ (zip (rest T) (rest τ)) (≠ (first ζ) '(nom _ nil))))))
            τ)))
   (rule
+    (source error "none" "ponyc accepts it")
     (expect (unless (lhs-consumes-field l))
             "Cannot consume a field on the left-hand side of an assignment.")
     ─── T-Assign
@@ -6751,6 +6814,7 @@
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:1090"
                                 "ponyc:expr/reference.c:515")
+    (source error "ponyc:expr/reference.c:515")
     (expect (unless (and (= x '_) (context value-used))) "can't read from '_'")
     (≡ τ (or (and T (⊢ᵀ T nil)) '(unknown)))
     (⊢ⁱᵈ x "local variable" '(lower underscore tick dontcare))
@@ -6773,6 +6837,8 @@
   (rule
     (source reverse-engineered "ponyc:pass/sugar.c:1066"
                                 "ponyc:pass/sugar.c:1072")
+    (source error "ponyc:pass/sugar.c:1066")
+    (source error "ponyc:pass/sugar.c:1072")
     (≡ outer (Γ ifdef-cond))
     (≡ yes (if outer (list 'binop 'and outer c) c))
     (≡ no (if outer
@@ -6822,6 +6888,7 @@
   ;; refer pass), which stops there.
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:1276")
+    (source error "ponyc:pass/refer.c:1276")
     (when (∈ (head e) '(while repeat)))
     (≡ c (if (= (head e) 'while) (nth 1 e) (nth 2 e)))
     (≡ xs (filter x ∈ (delete-duplicates (consumed-names c))
@@ -6869,6 +6936,7 @@
   ;; never reaches is checked, but its breaks and continues don't count.
   (rule
     (source reverse-engineered "ponyc:expr/control.c:330")
+    (source error "ponyc:expr/control.c:330")
     (≡ Γ₀ (Γ env))
     (≡ σ₀ (Γ state))
     (≡ u₀ (Γ unset))
@@ -6940,6 +7008,7 @@
     (⊢ (@ e (for p it body els)) ε τ))
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:2181")
+    (source error "ponyc:pass/refer.c:2181")
     (when (null? cs))
     (⊢ s nil _)
     (expect (if nil) "match must have at least one case")
@@ -6951,6 +7020,12 @@
                                 "ponyc:expr/match.c:434"
                                 "ponyc:expr/match.c:442"
                                 "ponyc:expr/match.c:403")
+    (source error "ponyc:pass/sugar.c:789" "ponyc:pass/sugar.c:809" "ponyc:pass/sugar.c:799")
+    (source error "ponyc:expr/match.c:356")
+    (source error "ponyc:expr/match.c:363")
+    (source error "ponyc:expr/match.c:434")
+    (source error "ponyc:expr/match.c:442")
+    (source error "ponyc:expr/match.c:403")
     (∀ c ∈ cs
       (∀ m ∈ (capture-problems (first c))
         (expect (unless m) "%s" m)))
@@ -6989,6 +7064,10 @@
   (rule
     (source reverse-engineered "ponyc:verify/control.c:12"
                                 "ponyc:expr/control.c:429")
+    (source error "ponyc:verify/control.c:12")
+    (source error "ponyc:expr/control.c:429")
+    (source error "none"
+                  "for a loop, ponyc says that the local is consumed when it exits (ast/ast.c:1366)")
     (≡ X
        (list (length (Γ breaks))
              (length (Γ continues))
@@ -7079,6 +7158,7 @@
   ;; method.  (A constructor's own fields are checked as fields left
   ;; undefined.)
   (rule
+    (source error "none" "ponyc accepts it")
     (do (⊢ʳᵉᵗ x))
     (∀ π ∈ (delete-duplicates (map (function first)
                                    (filter υ ∈ (Γ consumed-fields)
@@ -7106,6 +7186,8 @@
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:2289"
                                 "ponyc:ast/ast.c:1366")
+    (source error "ponyc:pass/refer.c:2289")
+    (source error "ponyc:ast/ast.c:1366")
     (when x)
     (expect (if (context loop)) "must be in a loop")
     (⊢ x nil τ)
@@ -7126,6 +7208,8 @@
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:2289"
                                 "ponyc:ast/ast.c:1366")
+    (source error "ponyc:pass/refer.c:2289")
+    (source error "ponyc:ast/ast.c:1366")
     (expect (if (context loop)) "must be in a loop")
     (∀ π ∈ (delete-duplicates (map (function first)
                                    (filter υ ∈ (Γ consumed-fields)
@@ -7144,6 +7228,8 @@
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:2325"
                                 "ponyc:ast/ast.c:1366")
+    (source error "ponyc:pass/refer.c:2325")
+    (source error "ponyc:ast/ast.c:1366")
     (expect (if (context loop)) "must be in a loop")
     (∀ π ∈ (delete-duplicates (map (function first)
                                    (filter υ ∈ (Γ consumed-fields)
@@ -7170,6 +7256,8 @@
     (⊢ (error) ε '(jump)))
   (rule
     (source reverse-engineered "ponyc:expr/lambda.c:504")
+    (source error "ponyc:expr/lambda.c:504")
+    (source error "ponyc:expr/lambda.c:504")
     ;; A parameter with no type takes one from the type wanted, which
     ;; there must be (as surely there isn't where the value isn't used),
     ;; and which an unconstrained type parameter's can't give.
@@ -7213,6 +7301,12 @@
                                 "ponyc:expr/ffi.c:131"
                                 "ponyc:expr/ffi.c:140"
                                 "ponyc:codegen/gencall.c:1771")
+    (source error "ponyc:expr/ffi.c:177")
+    (source error "ponyc:pass/syntax.c:675")
+    (source error "ponyc:expr/ffi.c:199")
+    (source error "ponyc:expr/ffi.c:131" "ponyc:expr/ffi.c:140")
+    (source error "ponyc:expr/ffi.c:131" "ponyc:expr/ffi.c:140")
+    (source error "ponyc:codegen/gencall.c:1771")
     (expect (unless (and (∈ 'noalloc (method-part (context method) annotations)) t))
             "a 'noalloc' method cannot contain an FFI call")
     (expect (unless (and (∈ (method-part (context outer-method) kind) '(fun be))
@@ -7278,6 +7372,7 @@
   ;; type undecided (ponyc's uif_type_from_chain).
   (rule
     (source reverse-engineered "ponyc:expr/literal.c:324")
+    (source error "ponyc:expr/literal.c:324")
     (when (= (head ε) 'union)
           (> (length (delete-duplicates
                       (map (function second)
@@ -7294,6 +7389,7 @@
     (⊢ˡ k ε (if (= (head ε) 'nom) ε (list 'lit k))))
   (rule
     (source reverse-engineered "ponyc:expr/literal.c:482")
+    (source error "ponyc:expr/literal.c:482")
     (expect (if (literal-fits k ε)) "could not infer literal type, no valid types found")
     ─── Lit-NoFit
     (⊢ˡ k ε '(unknown))))
@@ -7310,6 +7406,7 @@
   ;; barrier where its scope starts, isn't there (ponyc's refer pass).
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:493")
+    (source error "ponyc:pass/refer.c:493")
     (when (Γ env x)
           (not (visible-local (Γ env) x))
           (method-part (context method) bare)
@@ -7323,6 +7420,7 @@
     (⊢ₓ x e (typeref-value (rest (context shorthand)))))
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:561")
+    (source error "ponyc:pass/refer.c:561")
     (when (= (context this-context) 'default)
           (any (p) ∈ (method-part (context outer-method) params) (= p x))
           (or (not (Γ env x)) (= (local-part (Γ env x) kind) 'param)))
@@ -7332,6 +7430,8 @@
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:358"
                                 "ponyc:pass/refer.c:366")
+    (source error "ponyc:pass/refer.c:358")
+    (source error "ponyc:pass/refer.c:366")
     (when (Γ env x)
           (not (first (first (facts-of (Γ env x) (cons (Γ state) nil))))))
     ;; Undefined on some paths and consumed on others, ponyc says it is
@@ -7344,6 +7444,7 @@
     (⊢ₓ x e '(unknown)))
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:358")
+    (source error "ponyc:pass/refer.c:358")
     (when (Γ env x) (rest (first (facts-of (Γ env x) (cons (Γ state) nil)))))
     (expect (unless (rest (first (facts-of (Γ env x) (cons (Γ state) nil)))))
             "can't use a consumed local or field in an expression")
@@ -7355,6 +7456,7 @@
   ;; whose errors, if any, it reports too.
   (rule
     (source reverse-engineered "ponyc:expr/reference.c:544")
+    (source error "ponyc:expr/reference.c:544")
     (when (Γ env x)
           (= (head (local-part (Γ env x) type)) 'unknown)
           (= (second (local-part (Γ env x) type)) 'uninferred))
@@ -7382,6 +7484,7 @@
     (⊢ₓ x e (local-part (Γ env x) type)))
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:358")
+    (source error "ponyc:pass/refer.c:358")
     (when (consumed-field-p (list 'ref x)))
     (expect (if nil) "can't use a consumed local or field in an expression")
     ─── V-Field-Consumed
@@ -7391,6 +7494,8 @@
                                 "ponyc:pass/refer.c:2420"
                                 "ponyc:expr/lambda.c:156"
                                 "ponyc:expr/lambda.c:681")
+    (source error "ponyc:pass/refer.c:366" "ponyc:pass/refer.c:2420")
+    (source error "ponyc:expr/lambda.c:156" "ponyc:expr/lambda.c:681")
     (when (∈ x
              (if (and (Γ unset) (= (method-part (context method) kind) 'new))
                  (Γ unset)
@@ -7414,6 +7519,8 @@
   (rule
     (source reverse-engineered "ponyc:expr/reference.c:811"
                                 "ponyc:expr/reference.c:818")
+    (source error "ponyc:expr/reference.c:811")
+    (source error "ponyc:expr/reference.c:818")
     (when (find υ ∈ (entity-part (context entity) fields) (= (second υ) x)))
     (expect (if (≠ (context this-context) 'default))
             "can't reference 'this' in a default argument")
@@ -7423,6 +7530,7 @@
     (⊢ₓ x e (⊢. '(this) x)))
   (rule
     (source reverse-engineered "ponyc:expr/postfix.c:34")
+    (source error "ponyc:expr/postfix.c:34")
     (when (context entity) (find-method (context this) x))
     ;; ponyc's is_method_called: only a call or addressof may name one.
     (expect (if nil) "can't reference a method without calling it")
@@ -7467,6 +7575,7 @@
   ;; not yet defined, as ponyc's refer pass sees it (let x = x.create()).
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:366")
+    (source error "ponyc:pass/refer.c:366")
     (when (not (Γ env x))
           (any α ∈ (Γ assignments)
             (and (∈ (head (first α)) '(let var)) (= (second (first α)) x))))
@@ -7476,6 +7585,8 @@
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:493"
                                 "ponyc:pass/refer.c:495")
+    (source error "ponyc:pass/refer.c:493")
+    (source error "ponyc:pass/refer.c:495")
     (≡ found (or (Γ env x)
                  (find ξ ∈ (entity-part (context entity) fields) (= (second ξ) x))
                  (entity x)))
@@ -7503,6 +7614,8 @@
   (rule
     (source reverse-engineered "ponyc:reach/reach.c:226"
                                 "ponyc:expr/call.c:284")
+    (source error "ponyc:reach/reach.c:226")
+    (source error "ponyc:expr/call.c:284")
     (≡ before (Γ errors))
     (≡ ρ (⊢ᵀ T nil))
     (when (= (head ρ) 'nom) (= (length ρ) 5))
@@ -7602,6 +7715,7 @@
   ;; this.x, where this has no member x, is unknown to ponyc's refer pass.
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:664")
+    (source error "ponyc:pass/refer.c:664")
     (when (= r '(this))
           (context entity)
           (not (find υ ∈ (entity-part (context entity) fields) (= (second υ) x)))
@@ -7611,6 +7725,7 @@
     ─── Read-This-Missing
     (⊢. r x '(unknown)))
   (rule
+    (source error "ponyc:expr/reference.c:289" "ponyc:expr/reference.c:307")
     (when (= r '(this)))
     (⊢ᵗʰᵘ r)
     (≡ ρ (or (context this) '(unknown)))
@@ -7628,6 +7743,7 @@
   ;; A local from outside a recover that isn't sendable is a tag there,
   ;; but its sendable fields can still be read: ponyc's own check.
   (rule
+    (source error "ponyc:expr/reference.c:289" "ponyc:expr/reference.c:307")
     (when (= (head r) 'ref))
     (≡ v (Γ env (second r)))
     (when v (< (local-part v recover) (context recover)) (not (sendable (local-part v type))))
@@ -7639,6 +7755,7 @@
     ─── Read-Recovered
     (⊢. r x (if m '(unknown) τ)))
   (rule
+    (source error "ponyc:expr/reference.c:289" "ponyc:expr/reference.c:307")
     (⊢ r nil ρ)
     (⊢ᶠʳ ρ x τ)
     (≡ m (recover-field-problem r ρ τ nil))
@@ -7690,6 +7807,7 @@
     (⊢⁽⁾ e (dot r x targs) args named (⊢ᵐᶜ e ρ x targs args named r)))
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:358")
+    (source error "ponyc:pass/refer.c:358")
     (≡ was (receiver-consumed r x))
     (≡ ρ (receiver-type r x))
     (⊢ʲ ρ "a receiver")
@@ -7706,6 +7824,8 @@
   ;; A name that nothing in scope has isn't declared, as ponyc's refer
   ;; pass says (with a name it may have meant).
   (rule
+    (source error "ponyc:pass/refer.c:493" "ponyc:pass/refer.c:664" "ponyc:pass/refer.c:495"
+                  "ponyc:pass/refer.c:666")
     (when (context entity)
           (not (context lambda))
           (not (context partial-world))
@@ -7729,6 +7849,7 @@
     (⊢⁽⁾ e (typeref T) args named (⊢ᵗᶜ e T args named)))
   (rule
     (source reverse-engineered "ponyc:expr/literal.c:940")
+    (source error "ponyc:expr/literal.c:940")
     (⊢ f nil ρ)
     ;; ponyc's literal_call.
     (⊢ʲ ρ "a receiver")
@@ -7746,6 +7867,7 @@
   ;; name their parameters alike (ponyc's lookup_union).
   (rule
     (source reverse-engineered "ponyc:type/lookup.c:575")
+    (source error "ponyc:type/lookup.c:575")
     (when named
           (= (head ρ) 'union)
           (every υ ∈ (rest ρ) (and (∈ (head υ) '(nom param)) (find-method υ x))))
@@ -7761,6 +7883,7 @@
     (⊢ᵐᶜ e ρ x targs args named r '(unknown)))
   (rule
     (source reverse-engineered "ponyc:type/reify.c:497")
+    (source error "ponyc:type/reify.c:497")
     (expect (unless (any T ∈ targs (and (= (head T) 'lambdatype) (node-part T bare))))
             "a bare type cannot be used as a type argument")
     (do (if (and (not (and (∈ (head ρ) '(nom param)) (find-method ρ x)))
@@ -7943,6 +8066,7 @@
   (source reverse-engineered "ponyc:expr/operator.c:165" "ponyc:expr/literal.c:467")
   (rule
     (source reverse-engineered "ponyc:expr/literal.c:482")
+    (source error "ponyc:expr/literal.c:482")
     (when (has-literal σ))
     (≡ ns (if (= (head σ) 'union) (remove υ ∈ (rest σ) (has-literal υ)) nil))
     (≡ β (and ns (union-types ns)))
@@ -7979,6 +8103,9 @@
     (source reverse-engineered "ponyc:type/lookup.c:381"
                                 "ponyc:type/lookup.c:514"
                                 "ponyc:expr/control.c:235")
+    (source error "ponyc:type/lookup.c:381" "ponyc:type/lookup.c:514")
+    (source error "ponyc:expr/control.c:235")
+    (source error "ponyc:type/lookup.c:381" "ponyc:type/lookup.c:514")
     (≡ h (find-method ρ 'has_next))
     (≡ n (find-method ρ 'next))
     ;; As MC-NotFound: a method a type parameter's unknown constraint
@@ -8046,6 +8173,10 @@
     (source reverse-engineered "ponyc:expr/literal.c:1027"
                                 "ponyc:pass/verify.c:583"
                                 "ponyc:pass/verify.c:688")
+    (source error "ponyc:expr/literal.c:1027")
+    (source error "ponyc:pass/verify.c:583")
+    (source error "ponyc:pass/verify.c:583")
+    (source error "ponyc:pass/verify.c:688")
     (when (∈ op '(is isnt)))
     (⊢ a nil α)
     (⊢ʲ α "an operand of an identity comparison")
@@ -8072,6 +8203,9 @@
                                 "ponyc:expr/literal.c:973"
                                 "ponyc:codegen/genoperator.c:753"
                                 "ponyc:codegen/genoperator.c:813")
+    (source error "ponyc:expr/literal.c:911")
+    (source error "ponyc:expr/literal.c:973")
+    (source error "ponyc:codegen/genoperator.c:753" "ponyc:codegen/genoperator.c:813")
     ;; ponyc rejects an operator on an untyped number expression whose
     ;; method isn't in literal-methods: matches ponyc, but see the
     ;; note there.
@@ -8276,6 +8410,7 @@
     (⊢ʳᵐ ρ k κₘ σs σ))
   (rule
     (source reverse-engineered "ponyc:expr/call.c:607")
+    (source error "ponyc:expr/call.c:607")
     (expect (⊢ₘ (cap-of ρ) (eph ρ) κₘ 'no)
             "receiver type is not a subtype of target type")
     ─── Ref-Receiver-Denied
@@ -8291,6 +8426,7 @@
   (source reverse-engineered "ponyc:pass/expr.c:223")
   (rule
     (source reverse-engineered "ponyc:pass/expr.c:228")
+    (source error "ponyc:pass/expr.c:228")
     (expect (if (or (null? what) (≠ τ '(jump))))
             "%s can't be an expression that jumps away with no value" what)
     ─── Has-Value
@@ -8309,6 +8445,11 @@
                                 "ponyc:pass/refer.c:808"
                                 "ponyc:expr/operator.c:345"
                                 "ponyc:pass/verify.c:498")
+    (source error "ponyc:pass/refer.c:934")
+    (source error "ponyc:pass/refer.c:1093")
+    (source error "ponyc:pass/refer.c:808")
+    (source error "ponyc:expr/operator.c:345")
+    (source error "ponyc:pass/verify.c:498")
     ;; In a try's body, a local consumed before this assignment can't be
     ;; given a value again, as an error may leave it consumed: only one
     ;; consumed in the assignment itself, or in one to it still under
@@ -8379,6 +8520,8 @@
     (source reverse-engineered "ponyc:expr/control.c:128"
                                 "ponyc:expr/control.c:235"
                                 "ponyc:expr/control.c:312")
+    (source error "ponyc:expr/control.c:128" "ponyc:expr/control.c:235"
+                  "ponyc:expr/control.c:312")
     (⊢ c (builtin Bool) κ)
     (⊢ʲ κ "a condition")
     ;; A union of Bools is one, as ponyc's type_union would make it.
@@ -8403,6 +8546,9 @@
     (source reverse-engineered "ponyc:pass/scope.c:408"
                                 "ponyc:pass/scope.c:418"
                                 "ponyc:pass/flatten.c:237")
+    (source error "ponyc:pass/scope.c:408")
+    (source error "ponyc:pass/scope.c:418")
+    (source error "ponyc:pass/flatten.c:237")
     (⊢ⁱˢ (second (first c)) "condition")
     (⊢ᵃˡʷ (nth 2 (first c)) "an iftype condition")
     (≡ s (second (first c)))
@@ -8480,6 +8626,7 @@
     (⊢ʳᵉᶜ σ κ τ))
   (rule
     (source reverse-engineered "ponyc:expr/control.c:512")
+    (source error "ponyc:expr/control.c:512")
     (expect (⇑ᵉ σ κ nil _ _) "can't recover to this capability")
     ─── Recover-Denied
     (⊢ʳᵉᶜ σ κ '(unknown))))
@@ -8493,6 +8640,8 @@
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:366"
                                 "ponyc:pass/refer.c:1267")
+    (source error "ponyc:pass/refer.c:366")
+    (source error "ponyc:pass/refer.c:1267")
     (when (Γ env x)
           (not (first (first (facts-of (Γ env x) (cons (Γ state) nil))))))
     (expect (if (first (first (facts-of (Γ env x) (cons (Γ state) nil)))))
@@ -8505,6 +8654,8 @@
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:358"
                                 "ponyc:pass/refer.c:1267")
+    (source error "ponyc:pass/refer.c:358")
+    (source error "ponyc:pass/refer.c:1267")
     (when (Γ env x) (rest (first (facts-of (Γ env x) (cons (Γ state) nil)))))
     (expect (unless (rest (first (facts-of (Γ env x) (cons (Γ state) nil)))))
             "can't use a consumed local or field in an expression")
@@ -8517,6 +8668,7 @@
     (⊢ᶜ (ref x) (consume-type (local-part (Γ env x) type))))
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:358")
+    (source error "ponyc:pass/refer.c:358")
     (when (Γ env x))
     ;; A local with a field consumed is used by consuming it.
     (expect (unless (any υ ∈ (Γ consumed-fields)
@@ -8529,6 +8681,7 @@
     (⊢ᶜ (ref x) (consume-type (local-part (Γ env x) type))))
   (rule
     (source reverse-engineered "ponyc:expr/operator.c:1036")
+    (source error "ponyc:expr/operator.c:1036")
     (when (∈ (and (field-path e)
                   (not (and (= (first (field-path e)) 'this)
                             (= (length (field-path e)) 2)))
@@ -8544,6 +8697,7 @@
     (⊢ᶜ e '(unknown)))
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:1225")
+    (source error "ponyc:pass/refer.c:1225")
     (≡ p (field-path e))
     (when (∈ (and (= (first p) 'this)
                   (= (length p) 2)
@@ -8554,6 +8708,7 @@
     (⊢ᶜ e '(unknown)))
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:1252")
+    (source error "ponyc:pass/refer.c:1252")
     (when (field-path e)
           (not (and (first (Γ assignments))
                     (∈ (field-path e) (targets (first (first (Γ assignments)))))
@@ -8567,6 +8722,7 @@
     (⊢ᶜ e '(unknown)))
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:358")
+    (source error "ponyc:pass/refer.c:358")
     (when (consumed-field-p e))
     (expect (if nil) "can't use a consumed local or field in an expression")
     ─── K-Field-Again
@@ -8585,6 +8741,7 @@
   ;; by).
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:455")
+    (source error "ponyc:pass/refer.c:455")
     (≡ k (path-key (cons '(this) 'this)))
     (≡ looping (and (Γ loop) t))
     (expect (unless (and (not looping) (rest (rest (fact-of k (Γ state))))))
@@ -8595,6 +8752,8 @@
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:150"
                                 "ponyc:pass/refer.c:1252")
+    (source error "ponyc:pass/refer.c:150")
+    (source error "ponyc:pass/refer.c:1252")
     (when (= (first (dot-root e)) 'typeref))
     (expect (if nil)
             "You can't consume an expression that isn't local. More specifically, you can only consume a local variable (a single lowercase identifier, with no dots) or a field of this (this followed by a dot and a single lowercase identifier).")
@@ -8607,6 +8766,7 @@
     (⊢ᶜ (dot . _) '(unknown)))
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:1267")
+    (source error "ponyc:pass/refer.c:1267")
     (expect (if (∈ (head e) '(ref this dot)))
             "consume must take 'this', a local, or a parameter")
     ─── K-Other
@@ -8632,6 +8792,7 @@
     (⇓ σ κ (cons 'nom (cons (nth 1 σ) (cons (nth 2 σ) (cons κ (cons '^ nil)))))))
   (rule
     (source reverse-engineered "ponyc:expr/operator.c:1050")
+    (source error "ponyc:expr/operator.c:1050")
     (expect (⊑ₛ (cap-of σ) (eph σ) κ nil) "can't consume to this capability")
     ─── C-Denied
     (⇓ σ κ '(unknown))))
@@ -8644,6 +8805,8 @@
   (rule
     (source reverse-engineered "ponyc:expr/control.c:606"
                                 "ponyc:expr/control.c:690")
+    (source error "ponyc:expr/control.c:606")
+    (source error "ponyc:expr/control.c:690")
     (when (context result) (= (method-part (context method) kind) 'fun))
     (do (mark-tails e))
     (≡ σ (if e (⊢ e (context result)) (builtin None)))
@@ -8653,6 +8816,7 @@
     (⊢ʳᵉᵗ e))
   (rule
     (source reverse-engineered "ponyc:expr/control.c:606")
+    (source error "ponyc:expr/control.c:606")
     (do (mark-tails e))
     (≡ σ (if e (⊢ e (context result)) (builtin None)))
     (expect (unless (= σ '(jump))) "return value cannot be a control statement")
@@ -8672,6 +8836,10 @@
                                 "ponyc:pass/syntax.c:1257"
                                 "ponyc:pass/syntax.c:1276")
     (source issue "ponylang/ponyc#7693")
+    (source error "ponyc:pass/syntax.c:1264")
+    (source error "ponyc:pass/syntax.c:1250")
+    (source error "ponyc:pass/syntax.c:1257")
+    (source error "ponyc:pass/syntax.c:1276")
     (when (node-part e bare))
     ;; (Said where the captures are, as ponyc's syntax pass does.)
     (with ((line (or (and cs (node-part (first cs) line)) (context line))))
@@ -8712,6 +8880,7 @@
   (source reverse-engineered "ponyc:expr/lambda.c:350")
   (rule
     (source reverse-engineered "ponyc:pass/flatten.c:332")
+    (source error "ponyc:pass/flatten.c:332")
     (≡ p (node-part e partial))
     ;; An iso, trn or val lambda's object is made by a constructor of
     ;; that capability, whose parameters, the locals it captures, must be
@@ -8868,6 +9037,7 @@
   (source reverse-engineered "ponyc:pass/syntax.c:1298")
   (rule
     (source reverse-engineered "ponyc:pass/syntax.c:807")
+    (source error "ponyc:pass/syntax.c:807")
     ;; ponyc's syntax pass checks an object literal's methods as an
     ;; actor's, "close enough" (syntax_object).
     (∀ μ ∈ (entity-part en methods)
@@ -8955,6 +9125,7 @@
   (source reverse-engineered "ponyc:pass/flatten.c:321")
   (rule
     (source reverse-engineered "ponyc:pass/flatten.c:332")
+    (source error "ponyc:pass/flatten.c:332")
     (≡ own
        (append (map (function second) (entity-part en fields))
                (map μ ∈ (entity-part en methods) (method-part μ name))))
@@ -9318,6 +9489,7 @@
   (source reverse-engineered "ponyc:expr/lambda.c:86" "ponyc:expr/lambda.c:634")
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:561")
+    (source error "ponyc:pass/refer.c:561")
     (when (= (context this-context) 'default)
           (any (p) ∈ (method-part (context outer-method) params) (= p x)))
     (expect (if nil) "can't reference a parameter in a default argument")
@@ -9325,6 +9497,7 @@
     (⊢ᶜᵃᵖⁿ x))
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:26")
+    (source error "ponyc:pass/refer.c:26")
     (when (∈ x (tree-declared (method-part (context outer-method) body))))
     (expect (if nil) "declaration of '%s' appears after use" x)
     ─── Uncapturable-Later
@@ -9332,6 +9505,7 @@
   (rule
     (source reverse-engineered "ponyc:expr/lambda.c:163"
                                 "ponyc:expr/lambda.c:688")
+    (source error "ponyc:expr/lambda.c:163" "ponyc:expr/lambda.c:688")
     (when (or (any μ ∈ (entity-part (context entity) methods) (= (method-part μ name) x))
               (and (∈ x '(eq ne)) (= (entity-part (context entity) kind) 'primitive))))
     (expect (if nil)
@@ -9342,6 +9516,7 @@
   (rule
     (source reverse-engineered "ponyc:expr/lambda.c:124"
                                 "ponyc:expr/lambda.c:652")
+    (source error "ponyc:expr/lambda.c:124" "ponyc:expr/lambda.c:652")
     (expect (if nil) "cannot capture \"%s\", variable not defined" x)
     ─── Uncapturable
     (⊢ᶜᵃᵖⁿ x)))
@@ -9469,6 +9644,7 @@
   (source reverse-engineered "ponyc:expr/reference.c:533" "ponyc:pass/sugar.c:737")
   (rule
     (source reverse-engineered "ponyc:pass/sugar.c:704")
+    (source error "ponyc:pass/sugar.c:704")
     (when (not (null? (dontcares p))))
     (∀ d ∈ (dontcares p)
       (expect (unless d) "_ isn't allowed for a variable in a with block"))
@@ -9480,6 +9656,9 @@
     (source reverse-engineered "ponyc:expr/reference.c:544"
                                 "ponyc:type/lookup.c:381"
                                 "ponyc:type/lookup.c:514")
+    (source error "ponyc:expr/reference.c:544")
+    (source error "ponyc:expr/reference.c:544")
+    (source error "ponyc:type/lookup.c:381" "ponyc:type/lookup.c:514")
     (when (symbol? p))
     (≡ before (Γ errors))
     (⊢ x nil σ)
@@ -9526,6 +9705,7 @@
   (source reverse-engineered "ponyc:expr/call.c:1173")
   (rule
     (source reverse-engineered "ponyc:expr/literal.c:911")
+    (source error "ponyc:expr/literal.c:911")
     (≡ ps (if m (method-part m params) nil))
     (≡ given (map pr ∈ (zip ps args) (first pr)))
     (∀ q ∈ (remove q ∈ ps (or (∈ q given) (find n ∈ named (= (first n) (first q)))))
@@ -9647,6 +9827,7 @@
     (⊢ᶠʳ (nom n _ κ ε) x '(unknown)))
   (rule
     (source reverse-engineered "ponyc:expr/reference.c:270")
+    (source error "ponyc:expr/reference.c:270")
     (when (= (head ρ) 'nom) (find υ ∈ (entity-part (entity (nth 1 ρ)) fields) (= (second υ) x)))
     (expect (if (≠ κ 'tag)) "can't read a field through %s" (type-string ρ))
     ─── Read-Field
@@ -9662,6 +9843,7 @@
                                        (= (second υ) x)))))))
   (rule
     (source reverse-engineered "ponyc:expr/postfix.c:34")
+    (source error "ponyc:expr/postfix.c:34")
     (when (find-method ρ x))
     (expect (if nil) "can't reference a method without calling it")
     ─── Read-Method
@@ -9672,6 +9854,7 @@
     (⊢ᶠʳ (nom . _) x '(unknown)))
   (rule
     (source reverse-engineered "ponyc:type/lookup.c:381")
+    (source error "ponyc:type/lookup.c:381")
     (expect (if (and (= (head ρ) 'nom)
                      (find υ ∈ (entity-part (entity (nth 1 ρ)) fields) (= (second υ) x))))
             "couldn't find '%s' in '%s'"
@@ -9683,6 +9866,7 @@
   ;; members can't be looked up (literal_member_access).
   (rule
     (source reverse-engineered "ponyc:expr/literal.c:911")
+    (source error "ponyc:expr/literal.c:911")
     (when (has-literal (cons 'tuple τs)))
     (expect (if nil) "Cannot look up member %s on a literal" x)
     ─── Read-Literal-Tuple
@@ -9694,6 +9878,8 @@
   (rule
     (source reverse-engineered "ponyc:expr/postfix.c:333"
                                 "ponyc:expr/postfix.c:339")
+    (source error "ponyc:expr/postfix.c:333")
+    (source error "ponyc:expr/postfix.c:339")
     (when (tuple-index x))
     ;; ponyc's messages (expr_dot), counting the index from 0.
     (expect (if (<= 1 (tuple-index x)))
@@ -9715,6 +9901,7 @@
   (rule
     (source reverse-engineered "ponyc:expr/postfix.c:121"
                                 "ponyc:expr/postfix.c:129")
+    (source error "ponyc:expr/postfix.c:121" "ponyc:expr/postfix.c:129")
     ;; ponyc's constructor_type: a union or intersection has no
     ;; constructor of its own to call.
     (when (∈ (head ρ) '(union isect))
@@ -9756,6 +9943,7 @@
              named)))
   (rule
     (source reverse-engineered "ponyc:expr/call.c:835")
+    (source error "ponyc:expr/call.c:835")
     ;; A bare method has no receiver to stand in for an abstract type's.
     (expect (unless (and (= (head ρ) 'nom)
                          (∈ (entity-part (entity (nth 1 ρ)) kind) '(trait interface))
@@ -9780,6 +9968,7 @@
   (source reverse-engineered "ponyc:pass/refer.c:445")
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:455")
+    (source error "ponyc:pass/refer.c:455")
     (expect (unless (and (not (context lambda))
                          (rest (rest (fact-of (path-key (cons '(this) 'this)) (Γ state))))))
             "can't use a consumed 'this' in an expression")
@@ -9792,6 +9981,8 @@
   (notation "Γ ⊢ this.%s : %s")
   (source reverse-engineered "ponyc:pass/refer.c:36")
   (rule
+    (source error "none"
+                  "ponyc's this is a tag there, and it says that the receiver's type doesn't fit (expr/call.c)")
     (when (Γ unset) (= (method-part (context method) kind) 'new))
     (expect (if (and x
                      (context this)
@@ -9925,6 +10116,7 @@
     (⊢ᵐ e ρ x targs args named r '(unknown)))
   ;; A tuple has no methods: t(x) is t.apply(x), which isn't _N.
   (rule
+    (source error "ponyc:expr/postfix.c:321")
     (when (= (head ρ) 'tuple))
     (expect (if nil) "lookup on a tuple must take the form _X")
     ─── MC-Tuple
@@ -9932,6 +10124,8 @@
   (rule
     (source reverse-engineered "ponyc:type/lookup.c:478")
     (source issue "ponylang/ponyc#7566")
+    (source error "ponyc:type/lookup.c:478")
+    (source error "none" "a later ponyc's")
     (when (= x '_init) (init-kind ρ))
     (expect (if (≠ (and (= x '_init) (init-kind ρ)) 'primitive))
             "can't lookup an _init function on a primitive")
@@ -9957,6 +10151,7 @@
     (⊢ᵐ e ρ x targs args named r (builtin Bool)))
   (rule
     (source reverse-engineered "ponyc:type/lookup.c:458")
+    (source error "ponyc:type/lookup.c:458")
     ;; ponyc's lookup gives no _final method, however it is reached.
     (when (= x '_final) (find-method ρ x))
     (expect (if nil) "can't lookup a _final function")
@@ -9990,6 +10185,7 @@
   (rule
     (source reverse-engineered "ponyc:type/lookup.c:381"
                                 "ponyc:type/lookup.c:514")
+    (source error "ponyc:type/lookup.c:381" "ponyc:type/lookup.c:514")
     (when (∈ (head ρ) '(nom param)))
     ;; A type parameter's lookup is its constraint's, which ponyc names.
     (expect (if (find-method ρ x))
@@ -10063,6 +10259,7 @@
     (⊢ᵃᵈ x ε))
   (rule
     (source reverse-engineered "ponyc:type/reify.c:270")
+    (source error "ponyc:type/reify.c:270")
     (when (= (first x) 'ref)
           (not (Γ env (second x)))
           (context entity)
@@ -10072,6 +10269,9 @@
     ─── Address-Of-Own-Method
     (⊢ᵃᵈ x ε))
   (rule
+    (source error "ponyc:expr/reference.c:668" "ponyc:expr/reference.c:673"
+                  "ponyc:expr/reference.c:678" "ponyc:expr/reference.c:683"
+                  "ponyc:expr/reference.c:688" "ponyc:expr/reference.c:693")
     (⊢ x ε _)
     (≡ m (address-problem x))
     (expect (unless m) "%s" m)
@@ -10137,11 +10337,13 @@
     (⊢ᶠᶠⁱ nil nil _ nil))
   (rule
     (source reverse-engineered "ponyc:expr/ffi.c:102")
+    (source error "ponyc:expr/ffi.c:102")
     (expect (if nil) "too few arguments")
     ─── FFI-Args-Too-Few
     (⊢ᶠᶠⁱ nil (_ . _) _ nil))
   (rule
     (source reverse-engineered "ponyc:expr/ffi.c:115")
+    (source error "ponyc:expr/ffi.c:115")
     (when v)
     (≡ α (ffi-argument a nil))
     (⊢ʲ α "an argument")
@@ -10151,6 +10353,7 @@
     (⊢ᶠᶠⁱ (a . es) nil v (cons α αs)))
   (rule
     (source reverse-engineered "ponyc:expr/ffi.c:96")
+    (source error "ponyc:expr/ffi.c:96")
     (⊢ a nil α)
     (expect (if nil) "too many arguments")
     ─── FFI-Args-Too-Many
@@ -10158,6 +10361,8 @@
   (rule
     (source reverse-engineered "ponyc:expr/ffi.c:67"
                                 "ponyc:expr/ffi.c:78")
+    (source error "ponyc:expr/ffi.c:67")
+    (source error "ponyc:expr/ffi.c:78")
     (≡ α (ffi-argument a π))
     (⊢ʲ α "an argument")
     (expect (if (≠ (head α) 'tuple)) "cannot pass tuples as FFI arguments")
@@ -10193,6 +10398,12 @@
                                 "ponyc:codegen/gencall.c:1522"
                                 "ponyc:codegen/gencall.c:1693"
                                 "ponyc:codegen/gencall.c:1730")
+    (source error "ponyc:codegen/gencall.c:1670" "ponyc:codegen/gencall.c:1792")
+    (source error "ponyc:codegen/gencall.c:1522" "ponyc:codegen/gencall.c:1693")
+    (source error "ponyc:codegen/gencall.c:1730")
+    (source error "ponyc:codegen/gencall.c:1670" "ponyc:codegen/gencall.c:1792")
+    (source error "ponyc:codegen/gencall.c:1730")
+    (source error "ponyc:codegen/gencall.c:1522" "ponyc:codegen/gencall.c:1693")
     (≡ x (second e))
     (≡ pkg (context package))
     (≡ fs (Γ ffi-functions))
@@ -10325,6 +10536,7 @@
   (source reverse-engineered "ponyc:expr/operator.c:573")
   (rule
     (source reverse-engineered "ponyc:expr/operator.c:598")
+    (source error "ponyc:expr/operator.c:598")
     (⊢ e τ σ₀)
     ;; ponyc's assignment, given an error, reports it only if it is the
     ;; first error of all.
@@ -10433,6 +10645,8 @@
     (source reverse-engineered "ponyc:pass/refer.c:1090"
                                 "ponyc:expr/reference.c:515"
                                 "ponyc:expr/operator.c:646")
+    (source error "ponyc:expr/reference.c:515")
+    (source error "ponyc:expr/operator.c:646")
     (≡ before (Γ errors))
     (expect (unless (and (= x '_) (context value-used))) "can't read from '_'")
     (≡ δ (and T (⊢ᵀ T nil)))
@@ -10461,6 +10675,12 @@
                                 "ponyc:expr/operator.c:646"
                                 "ponyc:pass/refer.c:366"
                                 "ponyc:pass/refer.c:358")
+    (source error "ponyc:pass/refer.c:979")
+    (source error "ponyc:pass/refer.c:1093")
+    (source error "ponyc:expr/operator.c:646")
+    (source error "ponyc:pass/refer.c:366")
+    (source error "ponyc:pass/refer.c:358")
+    (source error "ponyc:pass/refer.c:1093")
     (when (Γ env x))
     (≡ v (Γ env x))
     (expect (unless (and (∈ (local-part v kind) '(let param))
@@ -10499,6 +10719,7 @@
     (⊢₌ (ref x) r τ))
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:493")
+    (source error "ponyc:pass/refer.c:493")
     (⊢ r nil _)
     (expect (if (or (Γ env x)
                     (find ξ ∈ (entity-part (context entity) fields) (= (second ξ) x))
@@ -10513,12 +10734,14 @@
     (⊢₌ (dot recv x _) r τ))
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:1090")
+    (source error "ponyc:pass/refer.c:1090")
     (expect (unless (context value-used)) "can't read from '_'")
     (⊢ r nil _)
     ─── Asg-DontCare
     (⊢₌ (dontcare) r (cons 'unknown 'dontcare)))
   (rule
     (source reverse-engineered "ponyc:expr/operator.c:345")
+    (source error "ponyc:expr/operator.c:345")
     ;; ponyc makes (a, b) = (x, y) two assignments, so an embedded field
     ;; among a, b is assigned as one alone would be.
     (expect (unless (and (= (head r) 'tuple)
@@ -10534,6 +10757,7 @@
     (⊢₌ (@ l (call f args named)) r (⊢ᵘᵖᵈ l f args named r)))
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:1093")
+    (source error "ponyc:pass/refer.c:1093")
     (⊢ r nil _)
     (expect (if (∈ (head l) '(let var ref dot dontcare tuple call)))
             "left side must be something that can be assigned to")
@@ -10551,6 +10775,9 @@
     (⊢ⁱˢ s what))
   (rule
     (source reverse-engineered "ponyc:pass/scope.c:306")
+    (source error "ponyc:pass/scope.c:306" "ponyc:pass/scope.c:451" "ponyc:pass/scope.c:612"
+                  "ponyc:pass/scope.c:654" "ponyc:pass/scope.c:671" "ponyc:pass/scope.c:690")
+    (source error "none" "ponyc says that the name is reused (pass/scope.c:83)")
     (when (= (first s) 'ttuple))
     (expect (if (null? (remove e ∈ (rest s)
                          (and (= (first e) 'nom) (∈ (second e) (dom Δ))))))
@@ -10566,6 +10793,8 @@
     (source reverse-engineered "ponyc:pass/scope.c:306"
                                 "ponyc:pass/scope.c:451"
                                 "ponyc:pass/scope.c:612")
+    (source error "ponyc:pass/scope.c:306" "ponyc:pass/scope.c:451" "ponyc:pass/scope.c:612"
+                  "ponyc:pass/scope.c:654" "ponyc:pass/scope.c:671" "ponyc:pass/scope.c:690")
     (expect (if nil)
             "the subtype in an iftype %s must be a type parameter or a tuple of type parameters"
             what)
@@ -10805,6 +11034,7 @@
   (notation "Γ ⊢ %s : %7$s")
   (source reverse-engineered "ponyc:expr/call.c:849" "ponyc:expr/infer.c:367")
   (rule
+    (source error "ponyc:expr/call.c:236" "ponyc:expr/call.c:241")
     (≡ (m en . subst) found)
     (≡ strays (filter n ∈ named (not (any (p) ∈ (method-part m params) (= p (first n))))))
     (when strays)
@@ -10823,6 +11053,7 @@
   ;; (infer.c).
   (rule
     (source reverse-engineered "ponyc:expr/infer.c:1372")
+    (source error "ponyc:expr/infer.c:1372")
     (≡ (m en . subst) found)
     (when (null? targs) (method-part m tparams))
     (≡ slots (map z ∈ (zip (method-part m params) (append args (map n ∈ (method-part m params) (and n nil))))
@@ -10864,6 +11095,14 @@
                                 "ponyc:expr/call.c:249"
                                 "ponyc:expr/call.c:738")
     (source issue "ponylang/ponyc#7636")
+    (source error "ponyc:verify/call.c:74")
+    (source error "ponyc:verify/call.c:83")
+    (source error "ponyc:expr/call.c:872")
+    (source error "none" "ponyc accepts it")
+    (source error "ponyc:expr/call.c:928")
+    (source error "ponyc:expr/call.c:194")
+    (source error "ponyc:expr/call.c:249")
+    (source error "ponyc:expr/call.c:738")
     (≡ (m en . subst) found)
     (≡ (ptypes . res) (call-types m en subst targs))
     (⊢ʳᶜ ρ
@@ -11009,12 +11248,15 @@
     (⊑ᵇ σ τ m))
   (rule
     (source reverse-engineered "ponyc:pass/expr.c:228")
+    (source error "ponyc:pass/expr.c:228")
     (when (= σ '(jump)))
     (expect (<: σ (consume-type τ))
             "an argument can't be an expression that jumps away with no value")
     ─── Fits-Jump
     (⊑ᵇ σ τ m))
   (rule
+    (source error "ponyc:expr/operator.c:659" "ponyc:expr/call.c:422" "ponyc:expr/call.c:433"
+                  "ponyc:expr/lambda.c:204" "ponyc:expr/array.c:535")
     (expect (<: σ (consume-type τ))
             "%s"
             (if (context explain)
@@ -11066,6 +11308,7 @@
     (⊢ᵒᵖ² e op a α β b ε τ))
   (rule
     (source reverse-engineered "ponyc:type/lookup.c:381")
+    (source error "ponyc:type/lookup.c:381")
     (if (literal-fits (second α) β))
     ;; It is then a call of the operator's method on a β: a float has
     ;; no op_and.
@@ -11088,6 +11331,7 @@
           (if (∈ op '(== != < <= > >= ==~ !=~ <~ <=~ >~ >=~)) (builtin Bool) β)))
   (rule
     (source reverse-engineered "ponyc:expr/literal.c:482")
+    (source error "ponyc:expr/literal.c:482")
     (expect (if (literal-fits (second α) β))
             "could not infer literal type, no valid types found")
     ─── Op-NoFit
@@ -11109,6 +11353,7 @@
   (source reverse-engineered "ponyc:pass/sugar.c:948")
   (rule
     (source reverse-engineered "ponyc:type/lookup.c:381")
+    (source error "ponyc:type/lookup.c:381")
     (when (= (head α) 'lit))
     (⊢ b α _)
     ;; The literal it makes is given the type wanted, which must have the
@@ -11200,6 +11445,8 @@
   (rule
     (source reverse-engineered "ponyc:expr/reference.c:578"
                                 "ponyc:expr/operator.c:583")
+    (source error "ponyc:expr/reference.c:578")
+    (source error "ponyc:expr/operator.c:583")
     (expect (sendable (local-part v type))
             "can't access a non-sendable local defined outside of a recover expression from within that recover epression")
     (expect (sendable (local-part v type)) "left side must be something that can be assigned to")
@@ -11228,6 +11475,8 @@
   (rule
     (source reverse-engineered "ponyc:expr/operator.c:739"
                                 "ponyc:expr/operator.c:730")
+    (source error "ponyc:expr/operator.c:739")
+    (source error "ponyc:expr/operator.c:730")
     (expect (unless (any μ ∈ (if (= (head τ) 'union) (rest (flat-union τ)) (list τ))
                       (= (head μ) 'isect)))
             "can't destructure an intersection using assignment, use pattern matching instead")
@@ -11250,6 +11499,8 @@
   (rule
     (source reverse-engineered "ponyc:expr/operator.c:646"
                                 "ponyc:expr/operator.c:659")
+    (source error "ponyc:expr/operator.c:646")
+    (source error "ponyc:expr/operator.c:659")
     (≡ λ (if T (⊢ᵀ T nil) (local-from τ)))
     (expect (if (or (null? T) (⊢ᵇⁱⁿᵈ λ)))
             "Invalid type for field of assignment: %s"
@@ -11269,6 +11520,8 @@
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:979"
                                 "ponyc:pass/refer.c:1093")
+    (source error "ponyc:pass/refer.c:979")
+    (source error "ponyc:pass/refer.c:1093")
     (when (Γ env x))
     (expect (unless (and (∈ (local-part (Γ env x) kind) '(let param))
                          (or (first (first (facts-of (Γ env x) (list (Γ state)))))
@@ -11291,6 +11544,7 @@
     (⊢ᵈ (@ p (dot (this) x _)) τ))
   (rule
     (source reverse-engineered "ponyc:expr/operator.c:820")
+    (source error "ponyc:expr/operator.c:820")
     (≡ ρ (if (= recv '(this)) (or (context this) '(unknown)) (⊢ recv nil)))
     (when (= (head ρ) 'nom)
           (and (= (head ρ) 'nom)
@@ -11321,6 +11575,7 @@
     (⊢ᵈ (seq x) τ))
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:1093")
+    (source error "ponyc:pass/refer.c:1093")
     (expect (if nil) "left side must be something that can be assigned to")
     ─── D-Other
     (⊢ᵈ p τ)))
@@ -11437,6 +11692,7 @@
   (source reverse-engineered "ponyc:expr/reference.c:807" "ponyc:pass/refer.c:468")
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:561")
+    (source error "ponyc:pass/refer.c:561")
     (when (null? (nth 2 c))
           (= (context this-context) 'default)
           (any (p) ∈ (method-part (context outer-method) params) (= p (first c))))
@@ -11447,6 +11703,8 @@
   (rule
     (source reverse-engineered "ponyc:expr/reference.c:811"
                                 "ponyc:expr/reference.c:818")
+    (source error "ponyc:expr/reference.c:811")
+    (source error "ponyc:expr/reference.c:818")
     (when (null? (nth 2 c))
           (context this-context)
           (find υ ∈ (entity-part (context entity) fields) (= (second υ) (first c))))
@@ -11478,6 +11736,8 @@
     ─── Capture-Given
     (⊢ᶜᵃᵖ c))
   (rule
+    (source error "ponyc:expr/lambda.c:156" "ponyc:expr/lambda.c:681" "ponyc:pass/refer.c:366"
+                  "ponyc:pass/refer.c:2420")
     ;; As for a read (V-Field-Unset), ponyc's capture scan reports a
     ;; name an inner scope of the lambda around also declares.
     (expect (unless (and (null? (nth 2 c))
@@ -11519,6 +11779,7 @@
     (⊢ʳᵉˢ σ ρ))
   (rule
     (source reverse-engineered "ponyc:expr/reference.c:1191")
+    (source error "ponyc:expr/reference.c:1191")
     (⊢ᵗᵘᵖ σ ρ)
     (expect (<: σ ρ) "function body isn't the result type")
     ─── Body-Result
@@ -11531,6 +11792,7 @@
   (notation "%s expands within the limit against %s")
   (rule
     (source reverse-engineered "ponyc:type/subtype.c:711")
+    (source error "ponyc:type/subtype.c:711")
     (expect (unless (and (= (head σ) 'tuple)
                          (= (head ρ) 'union)
                          (not (<: σ ρ))
@@ -11565,6 +11827,8 @@
   (rule
     (source reverse-engineered "ponyc:verify/fun.c:568"
                                 "ponyc:verify/fun.c:598")
+    (source error "ponyc:verify/fun.c:568")
+    (source error "ponyc:verify/fun.c:598")
     (expect (unless (and p (not (Γ can-error))))
             "function signature is marked as partial but the function body cannot raise an error")
     (expect (unless (and (Γ can-error) (not p)))
@@ -11599,6 +11863,7 @@
     (⊢ʳᶜ ρ k κₘ slots σ e))
   (rule
     (source reverse-engineered "ponyc:expr/call.c:607")
+    (source error "ponyc:expr/call.c:607")
     (expect (⊢ₘ (cap-of ρ) (eph ρ) κₘ 'no)
             "receiver type is not a subtype of target type")
     ─── Receiver-Denied
@@ -11670,6 +11935,7 @@
   (source reverse-engineered "ponyc:expr/reference.c:533" "ponyc:pass/verify.c:18")
   (rule
     (source reverse-engineered "ponyc:pass/verify.c:64")
+    (source error "ponyc:pass/verify.c:64")
     ;; ponyc's verify pass (verify_assign_lvalue).
     (when (= (head ρ) 'tuple) (tuple-index x))
     (⊢ r nil _)
@@ -11689,6 +11955,8 @@
   (rule
     (source reverse-engineered "ponyc:pass/refer.c:664"
                                 "ponyc:pass/refer.c:1093")
+    (source error "ponyc:pass/refer.c:664")
+    (source error "ponyc:pass/refer.c:1093")
     (when (= recv '(this))
           (context entity)
           (not (find υ ∈ (entity-part (context entity) fields) (= (second υ) x)))
@@ -11700,6 +11968,7 @@
     (⊢ᶠʷ ρ recv x r '(unknown)))
   (rule
     (source reverse-engineered "ponyc:type/lookup.c:381")
+    (source error "ponyc:type/lookup.c:381")
     (when (not (and (= (head ρ) 'nom)
                     (find υ ∈ (entity-part (entity (nth 1 ρ)) fields) (= (second υ) x)))))
     (⊢ r nil _)
@@ -11713,6 +11982,8 @@
   (rule
     (source reverse-engineered "ponyc:expr/reference.c:578"
                                 "ponyc:expr/operator.c:583")
+    (source error "ponyc:expr/reference.c:578")
+    (source error "ponyc:expr/operator.c:583")
     ;; A var local from outside a recover, not sendable, can't be on the
     ;; left of an assignment in it, even to one of its fields (ponyc's
     ;; expr_localref).
@@ -11730,6 +12001,8 @@
     (⊢ᶠʷ ρ recv x r '(unknown)))
   (rule
     (source reverse-engineered "ponyc:expr/operator.c:583")
+    (source error "ponyc:expr/reference.c:289" "ponyc:expr/reference.c:307")
+    (source error "ponyc:expr/operator.c:583")
     (≡ f
        (and (= (head ρ) 'nom)
             (find υ ∈ (entity-part (entity (nth 1 ρ)) fields) (= (second υ) x))))
@@ -11745,6 +12018,10 @@
                                 "ponyc:pass/verify.c:28"
                                 "ponyc:pass/refer.c:905"
                                 "ponyc:pass/refer.c:1093")
+    (source error "ponyc:expr/operator.c:646")
+    (source error "ponyc:pass/verify.c:28")
+    (source error "ponyc:pass/refer.c:905")
+    (source error "ponyc:pass/refer.c:1093")
     (≡ f
        (and (= (head ρ) 'nom)
             (find υ ∈ (entity-part (entity (nth 1 ρ)) fields) (= (second υ) x))))
@@ -11886,6 +12163,7 @@
     (⊢ᵃ (p τ a) nil))
   (rule
     (source reverse-engineered "ponyc:expr/call.c:284")
+    (source error "ponyc:expr/call.c:284")
     (expect (if (or a (nth 2 p))) "not enough arguments")
     ─── Arg-Missing
     (⊢ᵃ (p τ a) nil)))
@@ -11904,6 +12182,7 @@
     ─── W-Constructor
     (⊢ʷ κ ε self ctor τ r))
   (rule
+    (source error "ponyc:expr/operator.c:799")
     (when self
           (= (method-part (context method) kind) 'fun)
           (∈ (or (method-part (context method) cap) 'box) '(box val tag)))
@@ -11916,6 +12195,7 @@
     (⊢ʷ κ ε self ctor τ r))
   (rule
     (source reverse-engineered "ponyc:expr/operator.c:810")
+    (source error "ponyc:expr/operator.c:810")
     (¬ (writable κ ε))
     (expect (writable κ ε) "left side is immutable")
     (⊢⇐ r τ "right side must be a subtype of left side" _)
@@ -11923,6 +12203,7 @@
     (⊢ʷ κ ε self ctor τ r))
   (rule
     (source reverse-engineered "ponyc:expr/operator.c:820")
+    (source error "ponyc:expr/operator.c:820")
     (⊢⇐ r τ "right side must be a subtype of left side" σ)
     (expect (if (or (◁ κ σ t) (◁ κ τ nil))) "not safe to write right side to left side")
     ─── W-Write
@@ -11947,6 +12228,8 @@
   (rule
     (source reverse-engineered "ponyc:pass/syntax.c:807"
                                 "ponyc:expr/operator.c:646")
+    (source error "ponyc:pass/syntax.c:807")
+    (source error "ponyc:expr/operator.c:646")
     (expect (unless (init-returns e)) "return must occur in a method body")
     (expect (if (⊢ᵇⁱⁿᵈ τ))
             "Invalid type for field of assignment: %s"
@@ -12069,6 +12352,8 @@
                                 "ponyc:pass/scope.c:671"
                                 "ponyc:pass/scope.c:690"
                                 "ponyc:pass/scope.c:700")
+    (source error "ponyc:pass/scope.c:654" "ponyc:pass/scope.c:671" "ponyc:pass/scope.c:690")
+    (source error "ponyc:pass/scope.c:700")
     (when (= (first g) 'or))
     (expect (if (null? (remove l ∈ (guard-leaves g)
                          (and (= (first (second l)) 'nom)
@@ -12083,6 +12368,8 @@
   (rule
     (source reverse-engineered "ponyc:pass/scope.c:571"
                                 "ponyc:pass/scope.c:579")
+    (source error "ponyc:pass/scope.c:571")
+    (source error "ponyc:pass/scope.c:579")
     (when (= (first s) 'ttuple))
     (⊢ⁱˢ s "guard")
     (expect (if (= (first T) 'ttuple))
@@ -12123,6 +12410,7 @@
     (⊢ˢ (e) ε τ))
   (rule
     (source reverse-engineered "ponyc:expr/control.c:65")
+    (source error "ponyc:expr/control.c:65")
     (≡ σ (statement e))
     (do (set-Γ line (or (node-part e line) (Γ line))))
     (expect (unless (literal-branch σ)) "Cannot infer type of unused literal")
@@ -12142,6 +12430,10 @@
                                 "ponyc:expr/control.c:414"
                                 "ponyc:expr/control.c:461"
                                 "ponyc:expr/match.c:498")
+    (source error "ponyc:expr/control.c:160" "ponyc:expr/control.c:208"
+                  "ponyc:expr/control.c:285" "ponyc:expr/control.c:372"
+                  "ponyc:expr/control.c:414" "ponyc:expr/control.c:461"
+                  "ponyc:expr/match.c:498")
     (when (= σ '(jump)))
     (do (set-Γ line (or (node-part (first es) line) (Γ line))))
     (expect (if (≠ σ '(jump))) "unreachable code")
@@ -12569,6 +12861,7 @@
     (⊢ᶜᵃˢᵉ nil σ ρ ε nil))
   (rule
     (source reverse-engineered "ponyc:expr/match.c:953")
+    (source error "ponyc:expr/match.c:953")
     (expect (unless (and (= (nth 0 c) '(dontcare)) (null? (nth 1 c))))
             "can't have a case with `_` only, use an else clause")
     (≡ Γ₀ (cons (Γ env) (cons (Γ state) (cons (Γ unset) nil))))
@@ -12607,6 +12900,7 @@
     (match-pattern p σ w))
   (rule
     (source reverse-engineered "ponyc:expr/reference.c:947")
+    (source error "ponyc:expr/reference.c:947")
     (when (= (head p) 'tuple))
     (≡ π (pattern-type p nil))
     (do (if (and σ π (≠ (head σ) 'tuple)) (check-capture σ π nil)))
@@ -12638,6 +12932,13 @@
                                 "ponyc:expr/match.c:566"
                                 "ponyc:expr/match.c:1009"
                                 "ponyc:type/lookup.c:357")
+    (source error "ponyc:type/lookup.c:381" "ponyc:type/lookup.c:514")
+    (source error "ponyc:type/lookup.c:674")
+    (source error "ponyc:expr/match.c:633")
+    (source error "ponyc:expr/match.c:566")
+    (source error "ponyc:type/lookup.c:357")
+    (source error "ponyc:expr/match.c:1009")
+    (source error "ponyc:expr/match.c:1009")
     (⊢ p nil τ)
     ;; Compared by its eq, which a class must have (ponyc's
     ;; make_pattern_type, whose lookup reports it first); a primitive
@@ -12805,6 +13106,7 @@
   (source reverse-engineered "ponyc:type/cap.c:62")
   (rule
     (source reverse-engineered "ponyc:expr/match.c:1009")
+    (source error "ponyc:expr/match.c:1009")
     (when (and (= (head τ) 'nom)
                (not (mentions-param τ))
                (≠ (head σ) 'unknown)
@@ -12830,6 +13132,7 @@
   ;; it is (ponyc's is_cap_sub_cap, unaliased).
   (rule
     (source reverse-engineered "ponyc:expr/operator.c:895")
+    (source error "ponyc:expr/operator.c:895")
     (when (= c 'cast)
           (= (head τ) 'nom)
           (not (mentions-param τ))
@@ -12843,6 +13146,7 @@
     (⊢ᵐᵃᵗᶜʰ σ τ c))
   (rule
     (source reverse-engineered "ponyc:expr/operator.c:895")
+    (source error "ponyc:expr/operator.c:895")
     (when (and (= (head τ) 'nom)
                (not (mentions-param τ))
                (≠ (head σ) 'unknown)
@@ -12862,6 +13166,7 @@
   ;; any capability.
   (rule
     (source reverse-engineered "ponyc:expr/match.c:1047")
+    (source error "ponyc:expr/match.c:1047")
     (when (≠ (head σ) 'unknown)
           (struct-within τ)
           (any μ ∈ (if (= (head σ) 'union) (rest σ) (list σ)) (top-type-p μ)))
@@ -12872,6 +13177,7 @@
     (⊢ᵐᵃᵗᶜʰ σ τ c))
   (rule
     (source reverse-engineered "ponyc:expr/operator.c:895")
+    (source error "ponyc:expr/operator.c:895")
     (when (≠ (head σ) 'unknown))
     (⊢ᵐᵗ σ τ r)
     (if (= r 'deny))
@@ -12896,6 +13202,7 @@
   (notation "⊢ %s may be bound as %s")
   (source reverse-engineered "ponyc:type/matchtype.c:2240")
   (rule
+    (source error "none")
     (expect (∀ υ ∈ (tuple-parts σ) (⊢ᵗˡ′ υ τ))
             "the compiler can't yet match a whole tuple against a type that the tuple isn't a subtype of for every type argument; match the tuple's elements")
     ─── Layout
@@ -12917,6 +13224,7 @@
     ─── Sound
     (⊢ᵉᵖʰ σ τ))
   (rule
+    (source error "ponyc:expr/match.c:883")
     (expect (∀ μ ∈ (operand-members σ) (⊩ μ τ σ)) "this capture is unsound")
     ─── Unsound
     (⊢ᵉᵖʰ σ τ)))
@@ -13242,6 +13550,10 @@
                                 "ponyc:verify/fun.c:545"
                                 "ponyc:pass/flatten.c:332"
                                 "ponyc:expr/reference.c:189")
+    (source error "ponyc:expr/reference.c:180")
+    (source error "ponyc:verify/fun.c:545")
+    (source error "ponyc:pass/flatten.c:332")
+    (source error "ponyc:expr/reference.c:189")
     (when (nth 2 q))
     (≡ τ (if (second q) (⊢ᵀ (second q) nil) '(unknown)))
     ;; An ephemeral type can't be consumed for the default to fit
@@ -13280,6 +13592,8 @@
   (rule
     (source reverse-engineered "ponyc:verify/fun.c:545"
                                 "ponyc:pass/flatten.c:332")
+    (source error "ponyc:verify/fun.c:545")
+    (source error "ponyc:pass/flatten.c:332")
     (≡ τ (if (second q) (⊢ᵀ (second q) nil) '(unknown)))
     (expect (if (⊢ᵇⁱⁿᵈ τ)) "illegal type for parameter")
     (expect (if (or (not (and (context method)
@@ -13310,6 +13624,8 @@
   (rule
     (source reverse-engineered "ponyc:expr/control.c:65"
                                 "ponyc:expr/literal.c:482")
+    (source error "ponyc:expr/control.c:65")
+    (source error "ponyc:expr/literal.c:482")
     ;; ponyc puts None at the end of a fun whose result is None, so
     ;; its body's value isn't used, and a literal there is never given
     ;; a type; a constructor's or behaviour's body must fit its result.
@@ -13337,6 +13653,7 @@
     ─── Result-Any
     (⊢ʳᵉˢᵐ σ ρ))
   (rule
+    (source error "ponyc:expr/reference.c:1191")
     (⊢ᵗᵘᵖ σ ρ)
     (expect (<: σ ρ)
             "%s"
@@ -13362,6 +13679,8 @@
   (rule
     (source reverse-engineered "ponyc:verify/fun.c:503"
                                 "ponyc:verify/fun.c:518")
+    (source error "ponyc:verify/fun.c:503")
+    (source error "ponyc:verify/fun.c:518")
     (when (= k 'new))
     (≡ fs (Γ unset))
     ;; As ponyc's verify pass: each field, then the constructor.
@@ -13380,6 +13699,7 @@
   (source reverse-engineered "ponyc:verify/fun.c:524")
   (rule
     (source reverse-engineered "ponyc:verify/fun.c:568")
+    (source error "ponyc:verify/fun.c:568")
     (when p (not (Γ can-error)) (not trait))
     (expect (if (Γ can-error))
             "function signature is marked as partial but the function body cannot raise an error")
@@ -13387,12 +13707,14 @@
     (⊢ᴾ k p trait actor))
   (rule
     (source reverse-engineered "ponyc:verify/fun.c:591")
+    (source error "ponyc:verify/fun.c:591")
     (when (Γ can-error) (not p) (= k 'be))
     (expect (unless (Γ can-error)) "a behaviour must handle any potential error")
     ─── Partial-Behaviour
     (⊢ᴾ k p trait actor))
   (rule
     (source reverse-engineered "ponyc:verify/fun.c:595")
+    (source error "ponyc:verify/fun.c:595")
     (when (Γ can-error) (not p) (= k 'new) actor)
     (expect (unless (Γ can-error))
             "an actor constructor must handle any potential error")
@@ -13400,6 +13722,7 @@
     (⊢ᴾ k p trait actor))
   (rule
     (source reverse-engineered "ponyc:verify/fun.c:598")
+    (source error "ponyc:verify/fun.c:598")
     (when (Γ can-error) (not p))
     (expect (unless (Γ can-error))
             "function signature is not marked as partial but the function body can raise an error")
@@ -13421,6 +13744,7 @@
     (⊢ᵖʳᵒᵛ (isect . σs)))
   (rule
     (source reverse-engineered "ponyc:pass/flatten.c:455")
+    (source error "ponyc:pass/syntax.c:190" "ponyc:pass/flatten.c:455")
     (expect (if nil)
             "invalid provides type. Can only be interfaces, traits and intersects of those.")
     ─── Provides-Union
@@ -13439,6 +13763,14 @@
                                 "ponyc:verify/type.c:127"
                                 "ponyc:expr/reference.c:144")
     (source issue "ponylang/ponyc#7634")
+    (source error "ponyc:pass/flatten.c:427")
+    (source error "ponyc:pass/traits.c:399")
+    (source error "ponyc:pass/traits.c:333" "ponyc:pass/traits.c:338"
+                  "ponyc:pass/traits.c:343")
+    (source error "ponyc:verify/type.c:114" "ponyc:verify/type.c:127")
+    (source error "none" "ponyc accepts it")
+    (source error "ponyc:expr/reference.c:144")
+    (source error "ponyc:expr/reference.c:144")
     (expect (if (∈ (entity-part (and (= (head τ) 'nom) (entity (nth 1 τ))) kind)
                    '(trait interface)))
             "invalid provides type. Can only be interfaces, traits and intersects of those.")
@@ -13930,6 +14262,52 @@
                                 "ponyc:pass/traits.c:933"
                                 "ponyc:pass/traits.c:959")
     (source issue "ponylang/ponyc#7444")
+    (source error "ponyc:pass/syntax.c:377")
+    (source error "ponyc:ast/id.c:34")
+    (source error "ponyc:pass/syntax.c:213")
+    (source error "ponyc:pass/syntax.c:304")
+    (source error "ponyc:verify/type.c:37")
+    (source error "ponyc:expr/operator.c:345")
+    (source error "ponyc:ast/id.c:34")
+    (source error "ponyc:pass/names.c:222")
+    (source error "ponyc:ast/id.c:34")
+    (source error "ponyc:pass/traits.c:832" "ponyc:pass/traits.c:854")
+    (source error "ponyc:pass/scope.c:179" "ponyc:pass/scope.c:188" "ponyc:pass/scope.c:229"
+                  "ponyc:pass/scope.c:243")
+    (source error "ponyc:pass/scope.c:83")
+    (source error "ponyc:pass/scope.c:83")
+    (source error "ponyc:pass/names.c:99")
+    (source error "ponyc:pass/names.c:99")
+    (source error "ponyc:pass/names.c:235")
+    (source error "ponyc:pass/names.c:235")
+    (source error "ponyc:verify/fun.c:503")
+    (source error "ponyc:verify/fun.c:518")
+    (source error "none" "ponyc accepts it")
+    (source error "ponyc:pass/flatten.c:237")
+    (source error "ponyc:pass/flatten.c:237")
+    (source error "ponyc:pass/traits.c:1045")
+    (source error "ponyc:pass/syntax.c:1420" "ponyc:pass/syntax.c:1451"
+                  "ponyc:pass/syntax.c:1466" "ponyc:pass/syntax.c:1474"
+                  "ponyc:pass/syntax.c:1493" "ponyc:pass/syntax.c:1507"
+                  "ponyc:pass/syntax.c:1528" "ponyc:pass/syntax.c:1535"
+                  "ponyc:pass/syntax.c:1552" "ponyc:pass/syntax.c:1578"
+                  "ponyc:pass/syntax.c:1585" "ponyc:pass/syntax.c:1604"
+                  "ponyc:pass/syntax.c:1609" "ponyc:pass/syntax.c:1411")
+    (source error "ponyc:pass/syntax.c:1629")
+    (source error "ponyc:pass/syntax.c:1639")
+    (source error "ponyc:pass/syntax.c:1649")
+    (source error "ponyc:codegen/genexport.c:421")
+    (source error "ponyc:codegen/genexport.c:476")
+    (source error "ponyc:pass/syntax.c:1420" "ponyc:pass/syntax.c:1451"
+                  "ponyc:pass/syntax.c:1466" "ponyc:pass/syntax.c:1474"
+                  "ponyc:pass/syntax.c:1493" "ponyc:pass/syntax.c:1507"
+                  "ponyc:pass/syntax.c:1528" "ponyc:pass/syntax.c:1535"
+                  "ponyc:pass/syntax.c:1552" "ponyc:pass/syntax.c:1578"
+                  "ponyc:pass/syntax.c:1585" "ponyc:pass/syntax.c:1604"
+                  "ponyc:pass/syntax.c:1609" "ponyc:pass/syntax.c:1411")
+    (source error "ponyc:pass/traits.c:996")
+    (source error "ponyc:pass/traits.c:940" "ponyc:pass/traits.c:967")
+    (source error "ponyc:pass/traits.c:933" "ponyc:pass/traits.c:959")
     (≡ k (entity-part E kind))
     (≡ d (cond ((= k 'type) "type alias") (else (symbol->string k))))
     (expect (unless (and (= (entity-part E name) 'Main) (≠ k 'actor)))
@@ -14269,6 +14647,8 @@
   (rule
     (source reverse-engineered "ponyc:pass/flatten.c:602"
                                 "ponyc:pass/flatten.c:609")
+    (source error "ponyc:pass/flatten.c:602")
+    (source error "ponyc:pass/flatten.c:609")
     (≡ τ (⊢ᵀ T t))
     (≡ kind (and (= (head τ) 'nom) (entity (nth 1 τ)) (entity-part (entity (nth 1 τ)) kind)))
     (≡ ok (or (∈ (head τ) '(unknown param))
@@ -14392,6 +14772,8 @@
   (rule
     (source reverse-engineered "ponyc:pass/syntax.c:163"
                                 "ponyc:pass/syntax.c:170")
+    (source error "ponyc:pass/syntax.c:163")
+    (source error "ponyc:pass/syntax.c:170")
     (when (= (head T) 'nom))
     (expect (unless (node-part T cap)) "can't specify a capability in a provides type")
     (expect (unless (node-part T eph)) "can't specify ephemeral in a provides type")
@@ -14399,6 +14781,7 @@
     (⊢ᵖʷ T))
   (rule
     (source reverse-engineered "ponyc:pass/flatten.c:455")
+    (source error "ponyc:pass/syntax.c:190")
     (expect (if (≠ (head T) 'arrow))
             "invalid provides type. Can only be interfaces, traits and intersects of those.")
     ─── Provides-Written-Other
@@ -14423,6 +14806,18 @@
                                 "ponyc:verify/type.c:114"
                                 "ponyc:verify/type.c:127"
                                 "ponyc:pass/syntax.c:465")
+    (source error "ponyc:pass/syntax.c:240")
+    (source error "ponyc:pass/syntax.c:213")
+    (source error "ponyc:pass/syntax.c:213")
+    (source error "ponyc:pass/syntax.c:213")
+    (source error "ponyc:pass/syntax.c:213")
+    (source error "ponyc:pass/syntax.c:213")
+    (source error "ponyc:pass/syntax.c:220")
+    (source error "ponyc:expr/control.c:589")
+    (source error "ponyc:expr/control.c:596")
+    (source error "ponyc:pass/syntax.c:1521")
+    (source error "ponyc:verify/type.c:114" "ponyc:verify/type.c:127")
+    (source error "ponyc:pass/syntax.c:465")
     (≡ k (method-part m kind))
     (≡ kw (case k ((fun) "function") ((be) "behaviour") (else "constructor")))
     (≡ allowed (method-permissions k ek))
@@ -14536,6 +14931,14 @@
                                 "ponyc:verify/fun.c:334"
                                 "ponyc:verify/fun.c:276"
                                 "ponyc:verify/fun.c:340")
+    (source error "ponyc:verify/fun.c:296")
+    (source error "ponyc:verify/fun.c:234" "ponyc:verify/fun.c:300")
+    (source error "ponyc:verify/fun.c:241" "ponyc:verify/fun.c:307")
+    (source error "ponyc:verify/fun.c:248" "ponyc:verify/fun.c:313")
+    (source error "ponyc:verify/fun.c:255" "ponyc:verify/fun.c:320")
+    (source error "ponyc:verify/fun.c:262" "ponyc:verify/fun.c:327")
+    (source error "ponyc:verify/fun.c:269" "ponyc:verify/fun.c:334")
+    (source error "ponyc:verify/fun.c:276" "ponyc:verify/fun.c:340")
     (when (or (= (method-part m name) '_final)
               (and (= (method-part m name) '_init) (= ek 'primitive))))
     (≡ final (= (method-part m name) '_final))
@@ -14574,6 +14977,10 @@
                                 "ponyc:verify/fun.c:212"
                                 "ponyc:verify/fun.c:195"
                                 "ponyc:verify/fun.c:199")
+    (source error "ponyc:verify/fun.c:179")
+    (source error "ponyc:verify/fun.c:186")
+    (source error "ponyc:verify/fun.c:194" "ponyc:verify/fun.c:198")
+    (source error "ponyc:verify/fun.c:212")
     (expect (if (= (method-part m kind) 'new))
             "the create method of the Main actor must be a constructor")
     (expect (if (null? (method-part m tparams)))
@@ -14606,6 +15013,13 @@
                                 "ponyc:verify/fun.c:132"
                                 "ponyc:verify/fun.c:141"
                                 "ponyc:verify/fun.c:42")
+    (source error "ponyc:verify/fun.c:92")
+    (source error "ponyc:verify/fun.c:99")
+    (source error "ponyc:verify/fun.c:111")
+    (source error "ponyc:verify/fun.c:125")
+    (source error "ponyc:verify/fun.c:132")
+    (source error "ponyc:verify/fun.c:141")
+    (source error "ponyc:verify/fun.c:42")
     (expect (if (= (method-part m kind) 'fun))
             "the runtime_override_defaults method of the Main actor must be a function")
     (expect (if (null? (method-part m tparams)))
@@ -14640,6 +15054,9 @@
   (notation "⊢ specialisations agree with their default (%s)")
   (source reverse-engineered "ponyc:verify/fun.c:771")
   (rule
+    (source error "ponyc:verify/fun.c:799" "ponyc:verify/fun.c:808" "ponyc:verify/fun.c:817"
+                  "ponyc:verify/fun.c:826" "ponyc:verify/fun.c:849" "ponyc:verify/fun.c:894"
+                  "ponyc:verify/fun.c:929" "ponyc:verify/fun.c:944")
     (expect (if (null? problem)) "%s" problem)
     ─── Group-Match
     (⊢ᵐᵍ′ problem)))
@@ -14654,6 +15071,7 @@
   (source reverse-engineered "ponyc:verify/fun.c:771")
   (rule
     (source reverse-engineered "ponyc:verify/fun.c:993")
+    (source error "ponyc:verify/fun.c:993")
     (≡ kept (remove ι ∈ is (any g ∈ gs (≅ᵍ g ι))))
     (expect (unless (⋔ (append gs kept)))
             "specialization is unreachable because a previous guard matches all the same types")
@@ -14764,6 +15182,7 @@
   (rule
     (source reverse-engineered "ponyc:pass/finalisers.c:213"
                                 "ponyc:pass/finalisers.c:233")
+    (source error "ponyc:pass/finalisers.c:213" "ponyc:pass/finalisers.c:233")
     (expect (unless (sends-in (method-part m body) (list m)))
             "_final cannot create actors or send messages")
     ─── Final

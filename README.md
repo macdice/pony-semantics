@@ -77,6 +77,7 @@ one implementation:
 | `tools/implementations` | The implementations, their repositories and pinned commits |
 | `tools/ponyc-grammar` | Makes `pony-VERSION.grammar` from ponyc's `lexer.c` and `parser.c` |
 | `tools/check-trees` | Checks trees that an implementation's parser made against `.trees`, or compares those of two implementations |
+| `tools/check-errors` | Checks that each error a rule reports names ponyc's message for it in `.errors`, and lists the messages no rule does |
 | `tools/extract-ponyc-tests` | Extracts the programs and expectations of ponyc's own tests (`test/libponyc`) |
 | `tools/conformance` | Makes a release's conformance corpus and manifest, or scores a checker against them |
 | `tools/ponyc-front/` | Builds ponyc's front end without LLVM, and runs ponyc's tests or programs through it |

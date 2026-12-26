@@ -16,9 +16,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: tools/lint
+      - run: tools/check-errors
       - name: The tools compile
         run: |
-          for f in tools/lint tools/conformance tools/ponyc-grammar tools/extract-ponyc-tests tools/check-trees \
+          for f in tools/lint tools/conformance tools/ponyc-grammar tools/extract-ponyc-tests tools/check-trees tools/check-errors \
                    tools/ponyc-front/run-cases tools/ponyc-front/extract-equiv; do
             python3 -c "import ast, sys; ast.parse(open(sys.argv[1]).read())" "$f"
           done

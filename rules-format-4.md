@@ -381,6 +381,7 @@ KIND says how the rule was found, and each TEXT where:
 | `observed` | what ponyc was seen to do: a program or test, say `"conformance/00123"` |
 | `paper` | a paper, as people cite it: `"Deny Capabilities for Safe, Fast Actors (Clebsch et al., 2015)"` |
 | `tutorial` | the Pony tutorial: a page or section |
+| `error` | in a rule, which message of ponyc's an `expect` reports: see below |
 | `issue` | a ponyc issue or pull request: `"ponylang/ponyc#7077"` |
 | `model` | the rules' own: how they represent something, such as a type parameter's capability as a series of operations, or a walk over the program's tree, with no one place in ponyc to point to |
 
@@ -399,12 +400,44 @@ rules to people (an editor that explains why a program is wrong can
 link each rule it names to ponyc's code, or name the paper); it means
 nothing to a checker, and a reader keeps a KIND it doesn't know.
 
+### Which message of ponyc's
+
+A rule has a `(source error TEXT...)` for each `expect` among its
+premises, in the order they are written, nested ones too.  Its TEXTs name
+the message's entries in the release's `.errors` file, by where ponyc
+reports it, `"ponyc:FILE:LINE"`, which no two entries share.  So a tool
+can tell the pass that gives an error, and so whether ponyc would get as
+far as giving it, without looking at its text.
+
+```
+(rule
+  (source reverse-engineered "ponyc:pass/flatten.c:298" "ponyc:pass/flatten.c:309")
+  (source error "ponyc:pass/names.c:91")
+  (source error "ponyc:pass/flatten.c:298")
+  ...
+  (expect (if (null? args)) "can't qualify a type parameter with type arguments")
+  (expect ... "can't specify a capability on a type parameter that differs ...")
+```
+
+Several TEXTs mean that the message is one of those: ponyc reports the
+same thing in several places, or FORMAT is `"%s"` and the rule works out
+which to give.  FORMAT, where the rule writes it out, is ponyc's message
+or a part of it, with directives where ponyc's has text or its own.
+
+`(source error "none" WHAT...)` says that ponyc has no such message, and
+WHAT it does instead, if that is known.  An error like that is a place
+where the rules and ponyc disagree, in words or in verdict.
+
+`tools/check-errors` checks these, and lists the messages no rule names.
+
+### Rules without a source
+
 A judgment's source stands for each of its rules that has none of its
-own.  For a reverse-engineered one, LINE is where the ponyc function the
+own but `error` ones.  For a reverse-engineered one, LINE is where the ponyc function the
 judgment follows begins (its header), and a rule's is the line of the
 code it follows within one, as where it reports its error.
 
-A rule that reports errors (by `expect`) and has no source is given one
+A rule that reports errors (by `expect`) and has no other source is given one
 by schanks's `tools/spec-sources`: reverse-engineered, from where
 `pony-VERSION.errors` says ponyc reports each of its messages.  A
 message ponyc reports from several places gives a TEXT for each, of

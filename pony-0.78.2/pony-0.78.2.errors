@@ -510,7 +510,7 @@
 (error "create is not a constructor on this type" (pass expr) (source "expr/postfix.c:247"))
 (error "lookup on a tuple must take the form _X, where X is an integer" (pass expr) (source "expr/postfix.c:321"))
 (error "tuples are one indexed not zero indexed. Did you mean _1?" (pass expr) (source "expr/postfix.c:333"))
-(error "tuple index" (pass expr) (source "expr/postfix.c:339"))
+(error "tuple index %s is out of valid range. Valid range is [1, %s]" (pass expr) (source "expr/postfix.c:339"))
 (error "can't look up a typeparam on an expression" (pass expr) (source "expr/postfix.c:392"))
 (error "can't do partial application on a literal number" (pass expr) (source "expr/postfix.c:569"))
 (error "can't do partial application on a module" (pass expr) (source "expr/postfix.c:590"))

@@ -9,6 +9,8 @@ in the release's `.divergences` file).
 ## How a change is checked
 
 1. `tools/lint`: every file still reads, and names its release.
+   `tools/check-errors`: each `expect` of the rules names its message in
+   `.errors`.
 2. `tools/check-with NAME [CHECKOUT]` for each implementation that
    reads what changed.  It copies the implementation (the commit
    `tools/implementations` pins, or a checkout of yours) to a temporary
