@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Extract ponyc's equivalence tests (TEST_EQUIV), which Shanks's
+extraction of ponyc's tests leaves out.
+
+Usage: tools/ponyc-front/extract-equiv PONYC-CHECKOUT OUT-DIR
+
+An equivalence test has two programs: one written as a user would (the
+short form), and one written as the tree a pass should turn it into (the
+expected form).  ponyc compiles the first to a pass (sugar, traits or
+expr), the second to the parse pass or the same one, and compares the
+two trees.  Both are Pony; some expected forms use ponyc's test keywords
+($try_no_check and the like), which only ponyc's tests lex.
+
+Writes OUT-DIR/NNNN-short.pony and NNNN-full.pony for each test, and
+OUT-DIR/cases.json: a list of {id, file, name, short_pass, full_pass,
+real, dollar}, where real says the test uses ponyc's real builtin package
+(else the tests' small one, OUT-DIR/builtin/builtin.pony), and dollar
+that the expected form uses test keywords or the $-names of the
+temporaries a pass makes, neither of which ponyc lexes outside its tests.  The `use "builtin"' that begins most
+expected forms is left out: the sugar pass adds it to the tree, but as
+source it imports builtin twice.
+
+The C is read with the helpers of tools/extract-ponyc-tests, so that
+the two extractions read ponyc's tests alike.
+"""
+
+import json
+import os
+import re
+import sys
+import types
+
+
+def main(argv):
+    if len(argv) != 3:
+        print(__doc__.split('\n\n')[1], file=sys.stderr)
+        return 2
+    ponyc, out = argv[1:]
+    # Its definitions, without the call of main() that ends the script.
+    tools = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    source = open(os.path.join(tools, 'extract-ponyc-tests'), encoding='utf-8').read()
+    source = re.sub(r'\n(?:if __name__ == .__main__.:\s*\n\s*)?main\(\)\s*$', '\n', source)
+    x = types.ModuleType('extract')
+    exec(compile(source, 'extract-ponyc-tests', 'exec'), x.__dict__)
+
+    tests = os.path.join(ponyc, 'test', 'libponyc')
+    os.makedirs(os.path.join(out, 'builtin'), exist_ok=True)
+    util = x.strip_comments(open(os.path.join(tests, 'util.cc'), encoding='utf-8').read())
+    m = re.search(r'_builtin\s*=\s*((?:\s*' + x.STRING + r')+)\s*;', util)
+    with open(os.path.join(out, 'builtin', 'builtin.pony'), 'w', encoding='utf-8') as f:
+        f.write(x.strings_value(m.group(1)))
+
+    cases = []
+    for path in sorted(os.listdir(tests)):
+        if not path.endswith('.cc'):
+            continue
+        text = x.strip_comments(open(os.path.join(tests, path), encoding='utf-8').read())
+        macros = x.macros_of(text)
+        real = bool(re.search(r'SetUp\s*\(\s*\)[^{]*\{[^}]*set_builtin\s*\(\s*(NULL|nullptr)\s*\)', text))
+        for t in re.finditer(r'TEST_F\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*\{', text):
+            depth, i = 1, t.end()
+            while i < len(text) and depth:
+                c = text[i]
+                if c == '"':
+                    mm = re.match(x.STRING, text[i:])
+                    i += len(mm.group(0))
+                    continue
+                depth += {'{': 1, '}': -1}.get(c, 0)
+                i += 1
+            body = text[t.end():i - 1]
+            if 'TEST_EQUIV' not in body and 'test_equiv' not in body:
+                continue
+            body = x.expand(body, macros)
+            env = {}
+            for v in re.finditer(r'const\s+char\s*\*\s*(\w+)\s*=\s*((?:\s*' + x.STRING + r')+)\s*;', body):
+                env[v.group(1)] = x.strings_value(v.group(2))
+            name = t.group(1) + '.' + t.group(2)
+            for c in re.finditer(r'\btest_equiv\s*\(', body):
+                inner, _ = x.find_call(body, c.end() - 1)
+                args = x.split_args(inner)
+                if len(args) != 4:
+                    continue
+                try:
+                    short, spass, full, fpass = (x.value(args[0], env), x.value(args[1], env),
+                                                 x.value(args[2], env), x.value(args[3], env))
+                except Exception:
+                    print('extract-equiv: skipped %s: %s' % (name, inner[:60]), file=sys.stderr)
+                    continue
+                n = len(cases)
+                # The sugar pass adds `use "builtin"' to the tree, so the
+                # expected forms say it; written as source it imports
+                # builtin a second time, which ponyc rejects (every builtin
+                # type clashes with itself).  Left out.
+                full = re.sub(r'^use "builtin"[ \t]*\n', '', full)
+                for form, src in (('short', short), ('full', full)):
+                    with open(os.path.join(out, '%04d-%s.pony' % (n, form)), 'w',
+                              encoding='utf-8') as f:
+                        f.write(src)
+                cases.append(dict(id='%04d' % n, file=path, name=name, short_pass=spass,
+                                  full_pass=fpass, real=real,
+                                  dollar='$' in full))
+    with open(os.path.join(out, 'cases.json'), 'w') as f:
+        json.dump(cases, f, indent=1)
+    print('%d equivalence tests (%d with test keywords in the expected form)'
+          % (len(cases), sum(c['dollar'] for c in cases)))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

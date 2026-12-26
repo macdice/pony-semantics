@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Check that every file of each release reads as s-expressions.
+
+Usage: tools/lint [pony-VERSION...]
+
+For each release's directory (all of them unless named), each file
+written as s-expressions (pony-VERSION.rules, .grammar, .goals and the
+rest, not the conformance programs or READMEs) must read: brackets
+balanced, strings closed, nothing after the last form but comments.
+Its header, (pony "VERSION") or (ponyc "VERSION"), if it has one, must
+name the release whose directory it is in, and (format N) must be a
+number.  Files without a header are listed, as a warning.
+
+This checks only that the files can be read, by any reader of the shared
+subset (Emacs Lisp's, Scheme's).  Whether they mean what ponyc does is
+for the implementations to check: see CONTRIBUTING.md.
+
+Exit status 1 if any file is unreadable or names another release.
+"""
+
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SEXP_SUFFIXES = ('.rules', '.grammar', '.goals', '.coverage', '.errors', '.platforms',
+                 '.packages', '.conformance', '.divergences', '.numbers', '.syntax',
+                 '.eval', '.explanations')
+
+
+def read_forms(text):
+    """The top-level forms of TEXT, each as (line, head, second), or raise
+    ValueError with a line number."""
+    forms = []
+    depth = 0
+    i, n, line = 0, len(text), 1
+    start = None
+    toks = []        # the first two atoms of the current top-level form
+    while i < n:
+        c = text[i]
+        if c == '\n':
+            line += 1
+            i += 1
+        elif c in ' \t\r\f':
+            i += 1
+        elif c == ';':
+            j = text.find('\n', i)
+            i = n if j < 0 else j
+        elif c == '(' or c == '[':
+            if depth == 0:
+                start, toks = line, []
+            depth += 1
+            i += 1
+        elif c == ')' or c == ']':
+            depth -= 1
+            if depth < 0:
+                raise ValueError('line %d: a closing bracket with nothing open' % line)
+            if depth == 0:
+                forms.append((start, toks[0] if toks else None, toks[1] if len(toks) > 1 else None))
+            i += 1
+        elif c == '"':
+            j, startline = i + 1, line
+            while j < n and text[j] != '"':
+                if text[j] == '\\':
+                    j += 1
+                if j < n and text[j] == '\n':
+                    line += 1
+                j += 1
+            if j >= n:
+                raise ValueError('line %d: a string that is never closed' % startline)
+            if depth == 1 and len(toks) < 2:
+                toks.append(text[i:j + 1])
+            i = j + 1
+        elif c in "'`,":
+            i += 1
+        else:
+            m = re.compile(r'(?:\\.|\|[^|]*\||[^\s()\[\]";])+').match(text, i)
+            if depth == 0:
+                raise ValueError('line %d: an atom outside any form: %s' % (line, m.group(0)))
+            if depth == 1 and len(toks) < 2:
+                toks.append(m.group(0))
+            i = m.end()
+    if depth:
+        raise ValueError('a form begun on line %d is never closed' % start)
+    return forms
+
+
+def lint_release(release):
+    bad = warn = 0
+    version = release[len('pony-'):]
+    d = os.path.join(HERE, release)
+    for f in sorted(os.listdir(d)):
+        p = os.path.join(d, f)
+        if not f.endswith(SEXP_SUFFIXES) or not os.path.isfile(p):
+            continue
+        rel = os.path.join(release, f)
+        if not f.startswith(release + '.'):
+            print('%s: not named after its release' % rel)
+            bad += 1
+        try:
+            forms = read_forms(open(p, encoding='utf-8').read())
+        except (ValueError, UnicodeDecodeError) as e:
+            print('%s: %s' % (rel, e))
+            bad += 1
+            continue
+        heads = {h: (ln, v) for ln, h, v in forms[:5] if h in ('pony', 'ponyc', 'format')}
+        named = heads.get('pony') or heads.get('ponyc')
+        if named is None:
+            print('%s: warning: no (pony "VERSION") header' % rel)
+            warn += 1
+        elif named[1] != '"%s"' % version:
+            print('%s:%d: names release %s, not "%s"' % (rel, named[0], named[1], version))
+            bad += 1
+        if 'format' in heads and not re.match(r'^\d+$', heads['format'][1] or ''):
+            print('%s:%d: (format %s) is not a number' % (rel, heads['format'][0], heads['format'][1]))
+            bad += 1
+    return bad, warn
+
+
+def main(argv):
+    releases = argv[1:] or sorted(r for r in os.listdir(HERE)
+                                  if r.startswith('pony-') and os.path.isdir(os.path.join(HERE, r)))
+    bad = warn = 0
+    for r in releases:
+        b, w = lint_release(r)
+        bad += b
+        warn += w
+    print('lint: %s: %d problems, %d warnings' % (' '.join(releases), bad, warn))
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

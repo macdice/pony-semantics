@@ -1,0 +1,4 @@
+# Made, not kept: tools/check-with --trace makes the trace.
+*.trace
+*.trace.xz
+__pycache__/

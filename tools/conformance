@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""Make, or run, a release's conformance corpus, RELEASE/conformance/.
+
+  tools/conformance [--release pony-VERSION] --make CASES-JSON PATHS-DIR PATHS-VERDICTS
+      Write RELEASE/conformance/: the programs of ponyc's own tests
+      (CASES-JSON: tools/extract-ponyc-tests.py's output, as JSON
+      {"builtin": SMALL-BUILTIN, "cases": [[FILE NAME KIND PASS SOURCE
+      ERRORS REAL FIXTURE]...]}) and programs generated for parser paths
+      those tests never take (PATHS-DIR, with ponyc's verdicts on them in
+      PATHS-VERDICTS: lines of SHA1-PREFIX TAB VERDICT, as schanks's
+      tools/audit-paths writes them in its audit/), and the manifest
+      RELEASE/RELEASE.conformance saying what ponyc does with each.
+
+  tools/conformance [--release pony-VERSION] --run [-v] CHECKER...
+      Check every program with the command CHECKER and score it against
+      the manifest.  CHECKER takes .pony files and prints, for each,
+      "== FILE" then its errors as "LINE: MESSAGE".  For example
+        tools/conformance --run SCHANKS/tools/scheme SCHANKS/tools/check-schanks.scm --batch
+        tools/conformance --run emacs -Q --batch -L SHANKS -l SCHANKS/tools/check-shanks.el -f check-shanks-batch
+      PONYPATH must name ponyc's packages, for the programs that use the
+      real builtin package.
+
+RELEASE is the only pony-VERSION directory, unless --release says.
+
+The expectations, as ponyc's tests make them:
+  accept               ponyc compiles it (to the test's pass)
+  reject               ponyc reports some error
+  (errors MSG ...)     ponyc reports exactly these errors, in order; as
+                       ponyc's tests compare, each actual message need only
+                       contain the expected one
+  (first-error L MSG)  ponyc's first error is MSG on line L (the generated
+                       programs, run through ponyc's front end)
+"""
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RELEASE = SHARED = CORPUS = MANIFEST = VERSION = None
+
+
+def set_release(release):
+    global RELEASE, SHARED, CORPUS, MANIFEST, VERSION
+    if release is None:
+        found = sorted(d for d in os.listdir(HERE)
+                       if d.startswith('pony-') and os.path.isdir(os.path.join(HERE, d)))
+        if len(found) != 1:
+            sys.exit('conformance: say which release with --release (%s)' % ' '.join(found))
+        release = found[0]
+    RELEASE = release
+    VERSION = release[len('pony-'):]
+    SHARED = os.path.join(HERE, release)
+    CORPUS = os.path.join(SHARED, 'conformance')
+    MANIFEST = os.path.join(SHARED, release + '.conformance')
+
+
+def q(s):
+    return '"' + s.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n') + '"'
+
+
+def make(cases_path, paths, verdicts):
+    data = json.load(open(cases_path))
+    if os.path.isdir(CORPUS):
+        shutil.rmtree(CORPUS)
+    os.makedirs(os.path.join(CORPUS, 'small', 'builtin'))
+    open(os.path.join(CORPUS, 'small', 'builtin', 'builtin.pony'), 'w',
+         encoding='utf-8').write(data['builtin'])
+    out = []
+    out.append(';; -*- mode: lisp -*-\n')
+    out.append(';; What ponyc %s does with each program of conformance/ beside this file.\n' % VERSION)
+    out.append(';; Written by tools/conformance --make; see its comment for the\n')
+    out.append(';; meaning of each expect, and README.md beside this file.\n;;\n')
+    out.append(';; (case DIR (from TEST-FILE TEST) (pass PASS) (builtin B) [(fixture ...)]\n')
+    out.append(';;   (expect EXPECTATION)): DIR/main.pony is the program.  ponyc/ holds\n')
+    out.append(';; ponyc\'s own tests\' programs (test/libponyc, BSD-2, the Pony\n')
+    out.append(';; developers); a test runs ponyc only to PASS, so errors of later passes\n')
+    out.append(';; (%s.errors) don\'t count.  builtin small is the tests\'\n' % RELEASE)
+    out.append(';; own small builtin package, in small/builtin; real is ponyc\'s.  A fixture\n')
+    out.append(';; lists the files the test writes (already in DIR) and the options it\n')
+    out.append(';; sets: (magic NAME PATH), (safe), (output PATH), (triple TRIPLE).\n')
+    out.append(';; paths/ holds programs generated from the grammar for parser paths\n')
+    out.append(';; ponyc\'s tests never take (tools/audit-paths), run by ponyc\'s front end.\n\n')
+    out.append('(format 1)\n(ponyc "%s")\n\n' % VERSION)
+    n = 0
+    for i, (fn, name, kind, pss, src, errs, real, fixture) in enumerate(data['cases']):
+        d = 'ponyc/%05d' % i
+        os.makedirs(os.path.join(CORPUS, d))
+        open(os.path.join(CORPUS, d, 'main.pony'), 'w', encoding='utf-8').write(src)
+        opts = []
+        for item in fixture or []:
+            if item[0] == 'dir':
+                os.makedirs(os.path.join(CORPUS, d, item[1]), exist_ok=True)
+            elif item[0] == 'file':
+                path = os.path.join(CORPUS, d, item[1])
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                open(path, 'w', encoding='utf-8').write(item[2])
+            else:
+                opts.append('(%s)' % ' '.join([item[0]] + [q(x) for x in item[1:]]))
+        if kind == 'compile':
+            exp = 'accept'
+        elif kind == 'errors' and errs:
+            exp = '(errors %s)' % ' '.join(q(e) for e in errs)
+        else:
+            exp = 'reject'
+        out.append('(case "%s" (from %s %s) (pass %s) (builtin %s)%s (expect %s))\n'
+                   % (d, q(fn), q(name), pss, 'real' if real else 'small',
+                      (' (fixture %s)' % ' '.join(opts)) if opts else '', exp))
+        n += 1
+    cache = {}
+    for line in open(verdicts, encoding='utf-8'):
+        k, _, v = line.rstrip('\n').partition('\t')
+        cache[k] = v
+    for f in sorted(os.listdir(paths)):
+        if not f.endswith('.pony'):
+            continue
+        text = open(os.path.join(paths, f), encoding='utf-8').read()
+        key = hashlib.sha1(text.encode('utf-8')).hexdigest()[:16]
+        v = cache.get(key)
+        if v is None:
+            continue
+        d = 'paths/' + f[:-5]
+        os.makedirs(os.path.join(CORPUS, d))
+        open(os.path.join(CORPUS, d, 'main.pony'), 'w', encoding='utf-8').write(text)
+        if v in ('ok', 'accepted', ''):
+            exp = 'accept'
+        else:
+            m = re.match(r'(\d+): (.*)', v)
+            exp = '(first-error %s %s)' % (m.group(1), q(m.group(2))) if m else 'reject'
+        out.append('(case "%s" (from "generated" %s) (pass final) (builtin real) (expect %s))\n'
+                   % (d, q(f[:-5]), exp))
+        n += 1
+    # git keeps no empty directory; ponyc passes by files named .*
+    for dirpath, dirs, files in os.walk(CORPUS):
+        if not dirs and not files:
+            open(os.path.join(dirpath, '.keep'), 'w').close()
+    open(MANIFEST, 'w', encoding='utf-8').write(''.join(out))
+    sys.stderr.write('%d cases\n' % n)
+
+
+def read_manifest():
+    cases = []
+    for line in open(MANIFEST, encoding='utf-8'):
+        m = re.match(r'\(case "([^"]+)" .*?\(pass (\w+)\) \(builtin (\w+)\)( \(fixture .*?\))? \(expect (.*)\)\)$',
+                     line.rstrip('\n'))
+        if not m:
+            continue
+        d, pss, builtin, fixture, e = m.groups()
+        if e == 'accept' or e == 'reject':
+            exp = (e,)
+        elif e.startswith('(errors '):
+            exp = ('errors', [json.loads('"%s"' % s) for s in re.findall(r'"((?:[^"\\]|\\.)*)"', e)])
+        else:
+            m2 = re.match(r'\(first-error (\d+) "((?:[^"\\]|\\.)*)"\)', e)
+            exp = ('first-error', int(m2.group(1)), json.loads('"%s"' % m2.group(2)))
+        cases.append((d, pss, builtin, fixture, exp))
+    return cases
+
+
+def catalogue():
+    """(regex, pass) for each error of RELEASE/RELEASE.errors."""
+    out = []
+    for line in open(os.path.join(SHARED, RELEASE + '.errors'), encoding='utf-8'):
+        m = re.match(r'\(error "((?:[^"\\]|\\.)*)" \(pass (\w+)\)', line)
+        if m:
+            fmt = json.loads('"%s"' % m.group(1))
+            if len(fmt) > 6:
+                parts = re.split(r'%[-+ #0]*\d*(?:\.\d+)?(?:hh|h|ll|l|z|j|t)?[diouxXeEfgGcspn%]', fmt)
+                out.append((re.compile('^' + '.*?'.join(re.escape(p) for p in parts) + '$', re.S),
+                            m.group(2)))
+    return out
+
+
+PASS_ORDER = ['package', 'lexer', 'parse', 'syntax', 'sugar', 'scope', 'import', 'name',
+              'typealias_recursion', 'flatten', 'traits', 'refer', 'expr', 'completeness',
+              'verify', 'final', 'c', 'reach', 'paint', 'ir', 'all']
+
+
+def run(checker):
+    if not os.environ.get('PONYPATH'):
+        sys.stderr.write('PONYPATH should name ponyc %s\'s packages, for the cases that use '
+                         'the real builtin package\n' % VERSION)
+        return 2
+    cases = read_manifest()
+    cat = catalogue()
+    res = {}
+    skipped = []
+    for builtin in ('small', 'real'):
+        env = dict(os.environ)
+        if builtin == 'small':
+            env['PONYPATH'] = os.path.join(CORPUS, 'small')
+        files = []
+        for d, pss, b, fixture, e in cases:
+            if b != builtin:
+                continue
+            if fixture:
+                skipped.append(d)
+                continue
+            files.append(os.path.join(CORPUS, d, 'main.pony'))
+        for i in range(0, len(files), 200):
+            out = subprocess.run(checker + files[i:i + 200], capture_output=True, text=True,
+                                 cwd=os.getcwd(), env=env).stdout
+            cur = None
+            for line in out.split('\n'):
+                if line.startswith('== '):
+                    cur = os.path.relpath(os.path.dirname(os.path.abspath(line[3:])),
+                                          CORPUS)
+                    res[cur] = []
+                elif cur is not None and line:
+                    res[cur].append(line)
+
+    def pass_of(msg):
+        for rx, p in cat:
+            if rx.match(msg):
+                return p
+        return None
+
+    score = {}
+    misses = []
+    for d, pss, b, fixture, e in cases:
+        got = res.get(d)
+        if got is None:
+            ok = None
+        else:
+            msgs = [re.sub(r'^syntax error: (\S+:\d+: )?', '', re.sub(r'^\d+: ', '', g)) for g in got]
+            # A test runs ponyc only to its pass, so for a program it
+            # accepts, errors of later passes don't count.  (Not for one it
+            # rejects: some errors come before the pass of the file they
+            # are in -- ponyc reports flatten.c's invalid provides type even
+            # with --pass=syntax -- so the catalogue's pass is a guide.)
+            if e[0] == 'accept':
+                limit = PASS_ORDER.index(pss) if pss in PASS_ORDER else len(PASS_ORDER)
+                kept = [(g, m) for g, m in zip(got, msgs)
+                        if not (pass_of(m) in PASS_ORDER and PASS_ORDER.index(pass_of(m)) > limit)]
+                got = [g for g, _ in kept]
+                msgs = [m for _, m in kept]
+            if e[0] == 'accept':
+                ok = not got
+            elif e[0] == 'reject':
+                ok = bool(got)
+            elif e[0] == 'errors':
+                # As ponyc's tests: the errors in order, each containing the expected.
+                ok = len(msgs) == len(e[1]) and all(b in a for a, b in zip(msgs, e[1]))
+                if not ok and got:
+                    ok = 'verdict'
+            else:
+                first = got[0] if got else ''
+                mm = re.match(r'(\d+): (.*)', first)
+                ok = bool(mm) and int(mm.group(1)) == e[1] and \
+                    re.sub(r'^syntax error: ', '', mm.group(2)) == e[2]
+                if not ok and got:
+                    ok = 'verdict'
+        key = {True: 'exact', 'verdict': 'verdict only', False: 'wrong verdict',
+               None: 'not run'}[ok]
+        score[key] = score.get(key, 0) + 1
+        if ok is not True:
+            misses.append((key, d, e, got))
+    print('%d cases: %s' % (len(cases), ', '.join(
+        '%d %s' % (score[k], k) for k in ['exact', 'verdict only', 'wrong verdict', 'not run']
+        if k in score)))
+    if skipped:
+        print('  (not run: %d cases whose fixture sets compiler options the batch checkers lack)'
+              % len(skipped))
+    for key, d, e, got in misses:
+        if key == 'wrong verdict' or (key == 'verdict only' and '-v' in sys.argv):
+            print('  %s: %s expects %s, got %s' % (key, d, e[0], (got or ['nothing'])[0]))
+
+
+def main(argv):
+    args = argv[1:]
+    release = None
+    if args[:1] == ['--release'] and len(args) > 1:
+        release, args = args[1], args[2:]
+    if len(args) == 4 and args[0] == '--make':
+        set_release(release)
+        make(args[1], args[2], args[3])
+    elif len(args) >= 2 and args[0] == '--run':
+        set_release(release)
+        return run([a for a in args[1:] if a != '-v']) or 0
+    else:
+        sys.stderr.write(__doc__)
+        return 2
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

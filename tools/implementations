@@ -1,0 +1,11 @@
+# The implementations that read these files, and the commit of each that
+# tools/check-with uses, so that a change here is checked against
+# versions that are known to work.  Move a pin forward when an
+# implementation has caught up with a change; tools/check-with NAME DIR
+# checks against a checkout of your own instead.
+#
+# NAME      REPOSITORY                                COMMIT
+shanks      https://github.com/macdice/shanks         fb5d3cf6e3d5812eb75bfe6caeaf46cfb90bcabe
+schanks     -                                         -
+hoof        https://github.com/macdice/hoof           -
+cl-shanks   -                                         -

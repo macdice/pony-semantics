@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Run ponyc's own test cases through a front-end ponyc, and say where its
+verdicts differ from what the tests expect.
+
+Usage: tools/ponyc-front/run-cases [--quiet] PONYC CASES.el PACKAGES
+
+PONYC is a front end built by tools/ponyc-front/build; CASES.el is
+ponyc's unit-test cases as tools/extract-ponyc-tests writes
+them; PACKAGES is ponyc's packages directory, for the cases that use the
+real builtin package (the others use the small builtin of the tests).
+
+Each case is compiled as its test compiles it, up to its pass
+(--pass=PASS; a pass after the front end's runs to the last of them,
+final), as a package of one file.  As in ponyc's tests:
+
+  compile   must succeed;
+  error     must fail;
+  errors    must fail, each expected message being found, in order, in
+            the errors (not their notes), as a substring.
+
+Prints a line for each case that differs, and a count.  Exit status 1 if
+any differs.
+"""
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import importlib.util
+
+here = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location('el2scm', os.path.join(here, '..', 'el2scm.py'))
+el = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(el)
+
+
+def text(x):
+    if isinstance(x, list) and len(x) == 2 and str(x[0]) == 'quote':
+        return str(x[1])
+    return x if isinstance(x, str) else str(x)
+
+
+def load(path):
+    forms = el.read_all(open(path, encoding='utf-8').read())
+    builtin, cases = None, []
+    for f in forms:
+        if isinstance(f, list) and str(f[0]) == 'setq':
+            if str(f[1]) == 'shanks-oracle-builtin':
+                builtin = f[2]
+            elif str(f[1]) == 'shanks-oracle-cases':
+                for c in f[2][1:]:
+                    errs = c[6] if isinstance(c[6], list) else []
+                    if errs and str(errs[0]) in ('list', 'quote'):
+                        errs = errs[1:]
+                    errs = [text(e) for e in errs]
+                    cases.append(dict(file=c[1], name=c[2], kind=text(c[3]), pass_=c[4],
+                                      src=c[5], errors=errs,
+                                      real=len(c) > 7 and str(c[7]) == 't'))
+    return builtin, cases
+
+
+ERROR = re.compile(r'^(?:[^\s:][^:]*):(\d+):(\d+): (.*)$')
+
+
+def errors_of(output):
+    """The errors ponyc printed (each the line after "Error:"), not their notes."""
+    lines = output.splitlines()
+    out = []
+    for i, line in enumerate(lines):
+        if line == 'Error:' and i + 1 < len(lines):
+            m = ERROR.match(lines[i + 1])
+            out.append(m.group(3) if m else lines[i + 1])
+    return out
+
+
+# The passes after the front end's (reach, paint, ir and the rest) need
+# code generation: a test run to one of them is run to the last front-end
+# pass, final, here.
+LATER = ('reach', 'paint', 'ir', 'bitcode', 'obj', 'all')
+
+
+def front_pass(p):
+    return 'final' if p in LATER else p
+
+
+def run_case(ponyc, case, fake_packages, real_packages, work):
+    d = os.path.join(work, 'prog')
+    os.makedirs(d, exist_ok=True)
+    for f in os.listdir(d):
+        os.remove(os.path.join(d, f))
+    with open(os.path.join(d, 'main.pony'), 'w', encoding='utf-8', errors='surrogateescape') as f:
+        f.write(case['src'])
+    env = dict(os.environ, PONYPATH=real_packages if case['real'] else fake_packages)
+    try:
+        p = subprocess.run([ponyc, '--pass=' + front_pass(case['pass_']), d], cwd=work, env=env,
+                           capture_output=True, text=True, errors='replace', timeout=60)
+        return p.returncode, p.stdout + p.stderr
+    except subprocess.TimeoutExpired:
+        return 'timeout', ''
+
+
+def verdict(case, code, output):
+    """None if ponyc did as the test expects, else what differs."""
+    if code == 'timeout':
+        return 'timed out'
+    if code not in (0, 255, 1):
+        return 'crashed (exit %s)' % code
+    ok = code == 0
+    if case['kind'] == 'compile':
+        return None if ok else 'expected to compile; errors: %s' % '; '.join(errors_of(output)[:2])
+    if ok:
+        return 'expected to fail; compiled'
+    if case['kind'] == 'errors':
+        got = iter(errors_of(output))
+        for e in case['errors']:
+            if not any(e in g for g in got):
+                return 'expected %r; got: %s' % (e, '; '.join(errors_of(output)[:3]))
+    return None
+
+
+def main(argv):
+    quiet = '--quiet' in argv
+    args = [a for a in argv[1:] if not a.startswith('--')]
+    if len(args) != 3:
+        print(__doc__.split('\n\n')[1], file=sys.stderr)
+        return 2
+    ponyc, cases_file, packages = os.path.abspath(args[0]), args[1], os.path.abspath(args[2])
+    builtin, cases = load(cases_file)
+    work = tempfile.mkdtemp()
+    fake = os.path.join(work, 'packages')
+    os.makedirs(os.path.join(fake, 'builtin'))
+    with open(os.path.join(fake, 'builtin', 'builtin.pony'), 'w', encoding='utf-8') as f:
+        f.write(builtin)
+    differ = 0
+    for c in cases:
+        code, output = run_case(ponyc, c, fake, packages, work)
+        v = verdict(c, code, output)
+        if v:
+            differ += 1
+            if not quiet:
+                print('%s %s (%s, %s): %s' % (c['file'], c['name'], c['kind'], c['pass_'], v))
+    print('%d of %d cases as the tests expect' % (len(cases) - differ, len(cases)))
+    return 1 if differ else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

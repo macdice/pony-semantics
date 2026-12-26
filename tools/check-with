@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Check this checkout's files with an implementation that reads them.
+#
+# Usage: tools/check-with [--ponyc PONYC-CHECKOUT] [--trace FILE] NAME [CHECKOUT]
+#
+# NAME is one of tools/implementations.  CHECKOUT is a checkout of it to
+# use; without one, the commit tools/implementations pins is cloned (and
+# kept in ~/.cache/pony-semantics).  The checkout is copied to a
+# temporary directory, its spec/ is replaced by the files of this
+# working tree (changes not yet committed included), and its own tests
+# are run there; nothing in either checkout changes.
+#
+# --ponyc names a checkout of the ponyc release the files describe: its
+# packages are PONYPATH for the checks that need ponyc's builtin package,
+# and its tests are extracted for those that run them.  Without it, those
+# checks are skipped.
+#
+# --trace FILE: for shanks, write there the trace of the checker's
+# operations on ponyc's tests (needs --ponyc), which other
+# implementations replay; for the others, a trace to replay.
+#
+# What each implementation runs:
+#   shanks    make test; the goals made again from the rules must be the
+#             goals file here (make rules); with --ponyc, the trace
+#   schanks   ./run-tests (the rules engine, goals, trace if given,
+#             grammar, parser, checker, audit) and tools/spec-numbers
+#   others    nothing yet: add a recipe below
+#
+# Exit status 1 if any check fails.
+set -euo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd)
+ponyc= trace=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --ponyc) ponyc=$(cd "$2" && pwd); shift 2 ;;
+    --trace) trace=$2; shift 2 ;;
+    -*) echo "check-with: unknown option $1" >&2; exit 2 ;;
+    *) break ;;
+  esac
+done
+name=${1:?usage: $0 [--ponyc PONYC] [--trace FILE] NAME [CHECKOUT]}
+case $trace in ""|/*) ;; *) trace=$PWD/$trace ;; esac
+
+read -r repo commit < <(awk -v n="$name" '$1 == n { print $2, $3 }' "$here/tools/implementations")
+[ -n "${repo:-}" ] || { echo "check-with: $name is not in tools/implementations" >&2; exit 2; }
+
+if [ $# -ge 2 ]; then
+  src=$(cd "$2" && pwd)
+elif [ "$repo" = - ] || [ "$commit" = - ]; then
+  echo "check-with: $name has no public repository or pinned commit yet; give a checkout" >&2
+  exit 2
+else
+  src=${XDG_CACHE_HOME:-$HOME/.cache}/pony-semantics/$name-$commit
+  if [ ! -d "$src" ]; then
+    git clone -q "$repo" "$src.tmp"
+    git -C "$src.tmp" checkout -q "$commit"
+    mv "$src.tmp" "$src"
+  fi
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+(cd "$src" && tar cf - --exclude=.git .) | (cd "$work" && tar xf -)
+rm -rf "$work/spec"
+mkdir "$work/spec"
+(cd "$here" && tar cf - --exclude='*.trace' --exclude='*.trace.xz' LICENSE ./*.md pony-*/) |
+  (cd "$work/spec" && tar xf -)
+release=$(cd "$here" && ls -d pony-*/ | head -1 | tr -d /)
+echo "check-with: $name ($src) with this checkout's $release"
+
+failed=0
+step() {                        # step DESCRIPTION COMMAND...
+  local what=$1; shift
+  if "$@"; then echo "ok   $name: $what"; else echo "FAIL $name: $what"; failed=1; fi
+}
+
+if [ -n "$ponyc" ]; then
+  export PONYPATH=$ponyc/packages
+  python3 "$here/tools/extract-ponyc-tests" "$ponyc" "$work/ponyc-tests.el" > /dev/null
+fi
+
+case $name in
+  shanks)
+    step "make test" make -s -C "$work" test
+    goals() {
+      cp "$work/spec/$release/$release.goals" "$work/goals.before"
+      make -s -C "$work" rules > /dev/null 2>&1 &&
+        diff -u "$work/goals.before" "$work/spec/$release/$release.goals" > "$work/goals.diff" ||
+        { echo "  the goals made from the rules differ from $release.goals:"; head -20 "$work/goals.diff"; return 1; }
+    }
+    step "goals made from the rules are $release.goals" goals
+    if [ -n "$ponyc" ] && [ -n "$trace" ]; then
+      step "trace of ponyc's tests" make -s -C "$work" trace TESTS="$work/ponyc-tests.el"
+      cp "$work/spec/$release/$release.trace" "$trace"
+    fi
+    ;;
+  schanks)
+    [ -f "$work/SPEC-RELEASE" ] && echo "$release" > "$work/SPEC-RELEASE"
+    if [ -n "$trace" ]; then
+      case $trace in
+        *.xz) xz -dc "$trace" > "$work/spec/$release/$release.trace" ;;
+        *) cp "$trace" "$work/spec/$release/$release.trace" ;;
+      esac
+    fi
+    step "run-tests" bash -c "cd '$work' && ./run-tests"
+    step "numbers file against the interpreter" bash -c "cd '$work' && tools/spec-numbers | tail -1 | grep -q ' 0 differ'"
+    ;;
+  *)
+    echo "check-with: no checks for $name yet (see the end of tools/check-with)" >&2
+    exit 2
+    ;;
+esac
+exit $failed

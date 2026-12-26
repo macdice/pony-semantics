@@ -1,0 +1,520 @@
+#!/usr/bin/env python3
+"""Translate ponyc's grammar into an s-expression grammar file.
+
+Usage: tools/ponyc-grammar PONYC-CHECKOUT [OUT]
+
+Reads ponyc's lexer tables (src/libponyc/ast/lexer.c) and its parser,
+written in the macros of parserapi.h (src/libponyc/ast/parser.c), and
+writes the grammar as s-expressions, in the subset the rules files use,
+to OUT (default: standard output).  Every macro of the parser is
+translated to one form with the same meaning, as grammar-format-1.md
+(beside the rules, from Shanks) documents; nothing is left out but
+PRINT_INLINE, a hint for printing the grammar.  Anything the translator
+doesn't know stops it, rather than being guessed at.
+
+The output is meant to be kept beside the rules file and read by the
+checkers and their tools; this script is kept to make it again from a
+newer ponyc.
+"""
+
+import os
+import re
+import subprocess
+import sys
+
+
+class Untranslatable(Exception):
+    pass
+
+
+# --- C, lightly --------------------------------------------------------
+
+def strip_comments(src):
+    """SRC without comments, keeping line breaks and strings."""
+    out, i, n = [], 0, len(src)
+    while i < n:
+        c = src[i]
+        if c == "'":                       # a character literal, as '"'
+            j = i + 1
+            while src[j] != "'":
+                j += 2 if src[j] == '\\' else 1
+            out.append(src[i:j + 1])
+            i = j + 1
+        elif c == '"':
+            j = i + 1
+            while src[j] != '"':
+                j += 2 if src[j] == '\\' else 1
+            out.append(src[i:j + 1])
+            i = j + 1
+        elif src.startswith('//', i):
+            j = src.find('\n', i)
+            i = n if j < 0 else j
+        elif src.startswith('/*', i):
+            j = src.index('*/', i) + 2
+            out.append('\n' * src.count('\n', i, j))
+            i = j
+        else:
+            out.append(c)
+            i += 1
+    return ''.join(out)
+
+
+def c_string(s):
+    """The value of the C string literal S (with its quotes)."""
+    body = s[1:-1]
+    return re.sub(r'\\(.)', lambda m: {'n': '\n', 't': '\t'}.get(m.group(1), m.group(1)), body)
+
+
+TOKEN_RE = re.compile(r'\s*("(?:[^"\\]|\\.)*"|[A-Za-z_]\w*|\d+|[(),;{}])')
+
+
+def tokenize(src):
+    toks, i = [], 0
+    while True:
+        m = TOKEN_RE.match(src, i)
+        if not m:
+            if src[i:].strip():
+                raise Untranslatable('unexpected text: %r' % src[i:i + 40])
+            return toks
+        toks.append(m.group(1))
+        i = m.end()
+
+
+# --- The lexer's tables -------------------------------------------------
+
+def lexer_tables(lexer_c):
+    src = strip_comments(open(lexer_c, encoding='utf-8').read())
+    tables = {}
+    for name in ('symbols', 'keywords', 'abstract'):
+        m = re.search(r'static const lextoken_t %s\[\] =\s*\{(.*?)\{\s*NULL' % name, src, re.S)
+        if not m:
+            raise Untranslatable('no %s table in lexer.c' % name)
+        tables[name] = [(c_string(t), tk) for t, tk in
+                        re.findall(r'\{\s*("(?:[^"\\]|\\.)*")\s*,\s*(TK_\w+)\s*\}', m.group(1))]
+    m = re.search(r'newline_symbols\(.*?switch\s*\(raw_token\)\s*\{(.*?)default', src, re.S)
+    if not m:
+        raise Untranslatable('no newline_symbols in lexer.c')
+    tables['newline'] = re.findall(r'case\s+(TK_\w+):\s*return\s+(TK_\w+);', m.group(1))
+    return tables
+
+
+# --- The parser ---------------------------------------------------------
+
+def parser_defines(src):
+    """The parser's own #define'd token lists (JUMP_TOKENS and the like)."""
+    defs = {}
+    for name, body in re.findall(r'#define\s+(\w+)\s*\\?\s*\n?((?:.*\\\n)*.*)', src):
+        body = body.replace('\\\n', ' ').strip()
+        if re.fullmatch(r'(TK_\w+\s*,\s*)*TK_\w+', body):
+            defs[name] = [t.strip() for t in body.split(',')]
+    return defs
+
+
+def split_args(toks):
+    """The top-level comma-separated arguments of a macro call's tokens."""
+    args, cur, depth = [], [], 0
+    for t in toks:
+        if t in '({':
+            depth += 1
+        elif t in ')}':
+            depth -= 1
+        if t == ',' and depth == 0:
+            args.append(cur)
+            cur = []
+        else:
+            cur.append(t)
+    args.append(cur)
+    return args
+
+
+def statements(toks):
+    """TOKS, a block of statements, as a list of (MODIFIERS, NAME, ARGS):
+    each a macro call, ARGS its argument token lists."""
+    out, i = [], 0
+    while i < len(toks):
+        if toks[i] == ';':
+            i += 1
+            continue
+        if toks[i] == '{':                 # an empty block, as IFELSE's else
+            depth, j = 0, i
+            while True:
+                depth += {'{': 1, '}': -1}.get(toks[j], 0)
+                j += 1
+                if depth == 0:
+                    break
+            inner = toks[i + 1:j - 1]
+            out.extend(statements(inner))
+            i = j
+            continue
+        mods = []
+        while toks[i] in ('OPT', 'OPT_NO_DFLT', 'TOP') or toks[i] == 'OPT_DFLT':
+            if toks[i] == 'OPT_DFLT':
+                mods.append(('OPT_DFLT', toks[i + 2]))
+                i += 4
+            else:
+                mods.append((toks[i],))
+                i += 1
+        name = toks[i]
+        if toks[i + 1] != '(':
+            raise Untranslatable('expected a macro call at %s' % ' '.join(toks[i:i + 6]))
+        depth, j = 0, i + 1
+        while True:
+            depth += {'(': 1, ')': -1}.get(toks[j], 0)
+            j += 1
+            if depth == 0:
+                break
+        inner = toks[i + 2:j - 1]
+        out.append((mods, name, split_args(inner) if inner else []))
+        i = j
+    return out
+
+
+class Grammar:
+    def __init__(self, defines):
+        self.defines = defines
+        self.used = {}                     # macro -> count, to report coverage
+
+    def count(self, name):
+        self.used[name] = self.used.get(name, 0) + 1
+
+    def tokens(self, args):
+        out = []
+        for a in args:
+            if len(a) != 1:
+                raise Untranslatable('a token list item: %s' % ' '.join(a))
+            t = a[0]
+            if t in self.defines:
+                out.extend(self.defines[t])
+            elif re.fullmatch(r'TK_\w+', t):
+                out.append(t)
+            else:
+                raise Untranslatable('not a token: %s' % t)
+        return out
+
+    def desc(self, a):
+        if a == ['NULL']:
+            return None
+        if len(a) == 1 and a[0].startswith('"'):
+            return c_string(a[0])
+        # adjacent string literals
+        if all(x.startswith('"') for x in a):
+            return ''.join(c_string(x) for x in a)
+        raise Untranslatable('a description: %s' % ' '.join(a))
+
+    def ident(self, a):
+        if len(a) != 1 or not re.fullmatch(r'[A-Za-z_]\w*', a[0]):
+            raise Untranslatable('a name: %s' % ' '.join(a))
+        return a[0]
+
+    def number(self, a):
+        if len(a) != 1 or not a[0].isdigit():
+            raise Untranslatable('a number: %s' % ' '.join(a))
+        return int(a[0])
+
+    def flag(self, a):
+        if a == ['0']:
+            return None
+        return self.ident(a)
+
+    def items(self, toks):
+        return [x for x in (self.item(s) for s in statements(toks)) if x is not None]
+
+    def item(self, stmt):
+        mods, name, args = stmt
+        self.count(name)
+        form = self.plain(name, args)
+        for m in reversed(mods):
+            self.count(m[0])
+            if m[0] == 'OPT':
+                form = [Sym('opt'), form]
+            elif m[0] == 'OPT_NO_DFLT':
+                form = [Sym('opt-none'), form]
+            elif m[0] == 'OPT_DFLT':
+                form = [Sym('opt-default'), Sym(m[1]), form]
+            elif m[0] == 'TOP':
+                form = [Sym('top'), form]
+        return form
+
+    def plain(self, name, args):
+        S = Sym
+        if name == 'PRINT_INLINE':
+            return None
+        if name == 'AST_NODE':
+            return [S('node'), S(self.ident(args[0]))]
+        if name in ('TOKEN', 'SKIP', 'TERMINATE'):
+            return [S(name.lower()), self.desc(args[0])] + [S(t) for t in self.tokens(args[1:])]
+        if name == 'RULE':
+            return [S('rule'), self.desc(args[0])] + [S(self.ident(a)) for a in args[1:]]
+        if name == 'SEQ':
+            return [S('seq'), self.desc(args[0])] + [S(self.ident(a)) for a in args[1:]]
+        if name == 'SEQ_STOP_AFTER_CHILD':
+            return [S('seq-stop-after'), self.desc(args[0]),
+                    [S(self.ident(args[1])), S(self.ident(args[2]))],
+                    [S(t) for t in self.tokens(args[3:])]]
+        if name == 'IF':
+            return [S('if'), S(self.tokens([args[0]])[0])] + self.items(sum_args(args[1:]))
+        if name == 'IFELSE':
+            if len(args) != 3:
+                raise Untranslatable('IFELSE with %d arguments' % len(args))
+            return [S('if-else'), S(self.tokens([args[0]])[0]),
+                    self.items(args[1]), self.items(args[2])]
+        if name == 'WHILE':
+            return [S('while'), S(self.tokens([args[0]])[0])] + self.items(sum_args(args[1:]))
+        if name == 'MAP_ID':
+            return [S('map-id'), S(self.ident(args[0])), S(self.ident(args[1]))]
+        if name == 'SCOPE':
+            return [S('scope')]
+        if name == 'ANNOTATE':
+            return [S('annotate'), S(self.ident(args[0]))]
+        if name == 'REORDER':
+            return [S('reorder')] + [self.number(a) for a in args]
+        if name == 'SET_FLAG':
+            return [S('set-flag'), S(self.ident(args[0]))]
+        if name == 'SET_CHILD_FLAG':
+            return [S('set-child-flag'), self.number(args[0]), S(self.ident(args[1]))]
+        if name == 'NEXT_FLAGS':
+            f = self.flag(args[0])
+            return [S('next-flags')] + ([S(f)] if f else [])
+        if name == 'RESTART':
+            return [S('restart')] + [S(t) for t in self.tokens(args)]
+        if name == 'INFIX_BUILD':
+            return [S('build'), S('infix')]
+        if name == 'INFIX_REVERSE':
+            return [S('build'), S('infix-reverse')]
+        if name in ('WRAP', 'UNWRAP'):
+            return [S(name.lower()), self.number(args[0]), S(self.ident(args[1]))]
+        raise Untranslatable('the macro %s' % name)
+
+
+def sum_args(args):
+    """Rejoin macro arguments that are one block split at its commas."""
+    out = []
+    for i, a in enumerate(args):
+        if i:
+            out.append(',')
+        out.extend(a)
+    return out
+
+
+def productions(parser_c):
+    raw = open(parser_c, encoding='utf-8').read()
+    # The parser's C helpers live in #ifdef PARSER blocks; drop them.
+    body = re.sub(r'#ifdef PARSER.*?#endif', '', raw, flags=re.S)
+    defines = parser_defines(body)
+    g = Grammar(defines)
+    # Each DEF's doc: the comment lines just above it.
+    docs = {}
+    lines = raw.split('\n')
+    for i, line in enumerate(lines):
+        m = re.match(r'DEF\((\w+)\);', line)
+        if m:
+            j, doc = i - 1, []
+            while j >= 0 and lines[j].startswith('//'):
+                doc.insert(0, lines[j][2:].strip())
+                j -= 1
+            docs[m.group(1)] = ' '.join(doc)
+    src = strip_comments(body)
+    src = re.sub(r'#define\s+\w+(?:.*\\\n)*.*', '', src)
+    src = re.sub(r'#\w+.*', '', src)
+    prods = []
+    for m in re.finditer(r'DEF\((\w+)\);(.*?)DONE\(\);', src, re.S):
+        name = m.group(1)
+        prods.append((name, docs.get(name, ''), g.items(tokenize(m.group(2)))))
+    declared = re.findall(r'DECL\((\w+)\);', src)
+    return prods, declared, g.used
+
+
+# --- Writing s-expressions -------------------------------------------------
+
+class Sym(str):
+    pass
+
+
+def show(x):
+    if x is None:
+        return 'nil'
+    if isinstance(x, Sym):
+        return str(x)
+    if isinstance(x, bool):
+        return 't' if x else 'nil'
+    if isinstance(x, int):
+        return str(x)
+    if isinstance(x, str):
+        return '"' + x.replace('\\', '\\\\').replace('"', '\\"') + '"'
+    if not x:
+        return 'nil'
+    return '(' + ' '.join(show(y) for y in x) + ')'
+
+
+def fill(text, indent, width=72):
+    """TEXT, a docstring, filled to WIDTH, later lines under its first
+    character (the rules files' convention)."""
+    words, lines, cur = text.split(), [], ''
+    for w in words:
+        if cur and len(cur) + 1 + len(w) + indent > width:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = cur + ' ' + w if cur else w
+    lines.append(cur)
+    return ('\n' + ' ' * (indent + 1)).join(lines)
+
+
+def show_item(x, indent):
+    """An item of a production, breaking blocks onto their own lines."""
+    pad = ' ' * indent
+    head = x[0] if isinstance(x, list) and x else None
+    if head in ('if', 'while') and len(x) > 3:
+        return pad + '(%s %s\n' % (head, x[1]) + '\n'.join(show_item(y, indent + 2) for y in x[2:]) + ')'
+    if head == 'if-else':
+        def block(b):
+            if not b:
+                return pad + '  nil'
+            return pad + '  (' + ('\n' + pad + '   ').join(show(y) for y in b) + ')'
+        return pad + '(if-else %s\n%s\n%s)' % (x[1], block(x[2]), block(x[3]))
+    return pad + show(x)
+
+
+HEADER = ''';; %(name)s --- Pony's grammar, as ponyc parses it
+;;
+;; The tokens and productions of ponyc %(commit)s, made from its
+;; lexer.c and parser.c, with ponyc's own names.  A production reads
+;; its items in order:
+;;
+;;   (production param
+;;     "ID [COLON type] [ASSIGN defaultarg]"
+;;     (node TK_PARAM)
+;;     (token "parameter name" TK_ID)
+;;     ...)
+;;
+;; Don't edit it: make it again from a newer ponyc.  It is plain
+;; s-expressions, as the rules files are; grammar-format-1.md describes
+;; the format, and doc/grammar.html shows the grammar typeset.
+'''
+
+
+def git_commit(ponyc):
+    try:
+        return subprocess.check_output(['git', '-C', ponyc, 'rev-parse', '--short', 'HEAD'],
+                                       stderr=subprocess.DEVNULL).decode().strip()
+    except (OSError, subprocess.CalledProcessError):
+        return 'unknown'
+
+
+def ponyc_version(ponyc):
+    try:
+        return open(os.path.join(ponyc, 'VERSION')).read().strip()
+    except OSError:
+        return 'unknown'
+
+
+def main(argv):
+    if len(argv) not in (2, 3):
+        print(__doc__.split('\n\n')[1], file=sys.stderr)
+        return 2
+    ponyc = argv[1]
+    ast_dir = os.path.join(ponyc, 'src', 'libponyc', 'ast')
+    try:
+        lex = lexer_tables(os.path.join(ast_dir, 'lexer.c'))
+        prods, declared, used = productions(os.path.join(ast_dir, 'parser.c'))
+    except Untranslatable as e:
+        print('ponyc-grammar: not translated: %s' % e, file=sys.stderr)
+        return 1
+
+    names = {p[0] for p in prods}
+    for d in declared:
+        if d not in names:
+            print('ponyc-grammar: %s is declared but never defined' % d, file=sys.stderr)
+            return 1
+    # Every production a rule names must exist.
+    def names_in(x):
+        if isinstance(x, list) and x:
+            if x[0] in ('rule', 'seq', 'annotate'):
+                for y in x[2:] if x[0] != 'annotate' else x[1:]:
+                    yield y
+            elif x[0] == 'seq-stop-after':
+                yield from x[2]
+            for y in x:
+                yield from names_in(y)
+    for name, _, items in prods:
+        for n in names_in(items):
+            if n not in names:
+                print('ponyc-grammar: %s names %s, which is no production' % (name, n), file=sys.stderr)
+                return 1
+    # The production pass_parse starts from: parse(module, source, NAME, ...).
+    m = re.search(r'\bparse\(\s*module\s*,\s*source\s*,\s*(\w+)\s*,\s*("(?:[^"\\]|\\.)*")',
+                  open(os.path.join(ast_dir, 'parser.c'), encoding='utf-8').read())
+    start, start_desc = (m.group(1), c_string(m.group(2))) if m else (None, None)
+    if start not in names:
+        print('ponyc-grammar: the production pass_parse starts from (%s) is not defined' % start,
+              file=sys.stderr)
+        return 1
+
+    version = ponyc_version(ponyc)
+    out_name = os.path.basename(argv[2]) if len(argv) == 3 else 'pony.grammar'
+    parts = [HEADER % {'name': out_name, 'commit': '%s (%s)' % (version, git_commit(ponyc))}]
+    parts.append('(format 1)\n(pony "%s")\n(source "ponyc %s, commit %s")\n'
+                 % (version, version, git_commit(ponyc)))
+
+    def table(name, rows, doc):
+        width = max(len(r[0]) for r in rows)
+        body = '\n'.join('  (%s %s)' % (r[0].ljust(width), show(r[1])) for r in rows)
+        return ';; %s\n(%s\n%s)\n' % (doc, name, body)
+
+    symbols = [(tk, text) for text, tk in lex['symbols']]
+    keywords = [(tk, text) for text, tk in lex['keywords'] if not text.startswith('$')]
+    test_keywords = [(tk, text) for text, tk in lex['keywords'] if text.startswith('$')]
+    parts.append(table('symbols', [(Sym(a), b) for a, b in symbols],
+                       'Punctuation and operators, as lexer.c lists them.'))
+    parts.append(table('keywords', [(Sym(a), b) for a, b in keywords],
+                       'Words.'))
+    parts.append(table('test-keywords', [(Sym(a), b) for a, b in test_keywords],
+                       'Words lexed only when ponyc is testing.'))
+    parts.append(table('newline-tokens', [(Sym(a), Sym(b)) for a, b in lex['newline']],
+                       'Tokens lexed otherwise when first on their line.'))
+    parts.append(table('abstract', [(Sym(tk), text) for text, tk in lex['abstract']],
+                       'Node kinds that are built, not lexed, with ponyc\'s names for them.'))
+    # Tokens the productions use that no table names, besides those
+    # lexed by rule and the two pseudo-tokens: listed, so that a reader
+    # can know every name.
+    tabled = {tk for _, tk in lex['symbols'] + lex['keywords'] + lex['abstract']}
+    tabled |= {new for _, new in lex['newline']}
+    known = tabled | {'TK_ID', 'TK_INT', 'TK_FLOAT', 'TK_STRING', 'TK_EOF',
+                      'TK_NEWLINE', 'TK_FLATTEN', 'TK_NONE'}
+    def tokens_in(x):
+        if isinstance(x, Sym) and x.startswith('TK_'):
+            yield str(x)
+        elif isinstance(x, list):
+            for y in x:
+                yield from tokens_in(y)
+    untabled = sorted({t for _, _, items in prods for t in tokens_in(items)} - known)
+    if untabled:
+        parts.append(';; Node kinds the productions make (by map-id) that none of lexer.c\'s\n'
+                     ';; tables names, so that ponyc has no name to print for them.\n'
+                     '(untabled %s)\n' % ' '.join(untabled))
+    parts.append('(start %s %s)\n' % (start, show(start_desc)))
+
+    for name, doc, items in prods:
+        lines = ['(production %s' % name]
+        if doc:
+            lines.append('  ' + show(fill(doc, 2)).replace('\\n', '\n'))
+        else:
+            lines.append('  ""')
+        for it in items:
+            lines.append(show_item(it, 2))
+        parts.append('\n'.join(lines) + ')\n')
+
+    text = '\n'.join(parts)
+    if len(argv) == 3:
+        with open(argv[2], 'w', encoding='utf-8') as f:
+            f.write(text)
+    else:
+        sys.stdout.write(text)
+    macros = ', '.join('%s %d' % (k, v) for k, v in sorted(used.items(), key=lambda kv: -kv[1]))
+    print('ponyc-grammar: %d productions, %d symbols, %d keywords; macros: %s'
+          % (len(prods), len(symbols), len(keywords) + len(test_keywords), macros), file=sys.stderr)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

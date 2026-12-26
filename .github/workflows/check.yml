@@ -1,0 +1,93 @@
+# Check the files with each implementation that has a public repository
+# and a pinned commit (tools/implementations).  CONTRIBUTING.md says what
+# each check means; tools/check-with does the same locally.
+name: check
+
+on:
+  push:
+  pull_request:
+
+env:
+  PONYC_VERSION: "0.78.2"
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/lint
+      - name: The tools compile
+        run: |
+          for f in tools/lint tools/conformance tools/ponyc-grammar tools/extract-ponyc-tests \
+                   tools/ponyc-front/run-cases tools/ponyc-front/extract-equiv; do
+            python3 -c "import ast, sys; ast.parse(open(sys.argv[1]).read())" "$f"
+          done
+
+  ponyc-sources:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: ponyc's sources, for its packages and tests
+        run: |
+          mkdir ponyc
+          curl -sSL "https://github.com/ponylang/ponyc/archive/refs/tags/$PONYC_VERSION.tar.gz" |
+            tar xz --strip-components=1 -C ponyc
+          tar czf ponyc.tar.gz ponyc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ponyc
+          path: ponyc.tar.gz
+          retention-days: 1
+
+  grammar:
+    # The grammar is ponyc's parser, translated by machine: making it
+    # again must give the same file.
+    needs: ponyc-sources
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ponyc }
+      - run: tar xzf ponyc.tar.gz
+      - run: |
+          r=pony-$PONYC_VERSION
+          tools/ponyc-grammar ponyc "$RUNNER_TEMP/$r.grammar"
+          diff -u "$r/$r.grammar" "$RUNNER_TEMP/$r.grammar"
+
+  shanks:
+    needs: ponyc-sources
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ponyc }
+      - run: tar xzf ponyc.tar.gz
+      - run: sudo apt-get install -y -qq emacs-nox
+      - run: tools/check-with --ponyc ponyc --trace "pony-$PONYC_VERSION.trace" shanks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trace
+          path: pony-${{ env.PONYC_VERSION }}.trace
+
+  schanks:
+    needs: [ponyc-sources, shanks]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - id: pinned
+        run: |
+          awk '$1 == "schanks" && $2 != "-" && $3 != "-" { ok = 1 } END { print "ok=" (ok ? "yes" : "no") }' \
+            tools/implementations >> "$GITHUB_OUTPUT"
+      - if: steps.pinned.outputs.ok == 'yes'
+        uses: actions/download-artifact@v4
+        with: { name: ponyc }
+      - if: steps.pinned.outputs.ok == 'yes'
+        uses: actions/download-artifact@v4
+        with: { name: trace }
+      - if: steps.pinned.outputs.ok == 'yes'
+        run: |
+          tar xzf ponyc.tar.gz
+          sudo apt-get install -y -qq chezscheme
+          command -v scheme || sudo ln -s "$(command -v chezscheme)" /usr/local/bin/scheme
+          tools/check-with --ponyc ponyc --trace "pony-$PONYC_VERSION.trace" schanks
+      - if: steps.pinned.outputs.ok != 'yes'
+        run: echo "schanks has no public repository or pinned commit yet (tools/implementations)"

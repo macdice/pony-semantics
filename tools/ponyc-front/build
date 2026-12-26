@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Build ponyc's front end without LLVM: its own main, the lexer, parser
+# and passes of libponyc (all but code generation), and the runtime they
+# use, with stubs.c for the few entry points into code generation (and
+# for pass timing, which uses LLVM's timers).  Run
+# it as `ponyc --pass=verify DIR` (or an earlier pass): it reports ponyc's
+# errors as ponyc does.  Code generation, and so any later pass, aborts.
+#
+# Usage: tools/ponyc-front/build PONYC-CHECKOUT OUT
+# Needs a C and C++ compiler and LLVM's C headers (any recent version:
+# only the declarations are used, nothing of LLVM is linked).
+set -e
+src=$(cd "${1:?usage: $0 PONYC-CHECKOUT OUT}/src" && pwd)
+out=${2:?usage: $0 PONYC-CHECKOUT OUT}
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+version=$(cat "$src/../VERSION")
+commit=$(git -C "$src" rev-parse --short HEAD 2>/dev/null || true)
+[ -n "$commit" ] && version="$version ($commit)"
+mkdir -p "$work/gen" "$work/obj"
+cat > "$work/gen/pony_version.h" <<H
+#ifndef PONY_VERSION_H
+#define PONY_VERSION_H
+#define PONY_VERSION "$version"
+#define PONY_VERSION_STR PONY_VERSION " [front end, no code generation]\n"
+#endif
+H
+llvm_inc=$(llvm-config --includedir 2>/dev/null || echo /usr/include)
+defs="-DBUILD_COMPILER=\"cc\" -D_FILE_OFFSET_BITS=64 -D__STDC_CONSTANT_MACROS
+ -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -DLLVM_BUILD_MODE=1
+ -DLLVM_VERSION=\"none\" -DPONY_COMPILER=\"cc\" -DPONY_ARCH=\"native\"
+ -DPONY_DEFAULT_PIC=true -DPONY_BUILD_CONFIG=\"release\" -DPONY_USE_BIGINT
+ -DNDEBUG -DPONY_ALWAYS_ASSERT -DPONY_OSX_PLATFORM=0"
+incs="-I$src -I$src/common -I$src/libponyrt -I$work/gen -I$llvm_inc"
+# libponyc but code generation (except genname.c, names for the reach
+# pass) and pass timing; ponyc's main; the runtime, as an archive, so
+# that only what the compiler uses of it is linked.
+# The compiler's main: src/ponyc, or src/ponyc-compiler where ponyc has
+# split it from a launcher (after 0.78.2).
+driver=ponyc
+[ -d "$src/ponyc-compiler" ] && driver=ponyc-compiler
+front=$(cd "$src" && find libponyc $driver \( -name '*.c' -o -name '*.cc' \) |
+        grep -v -e '^libponyc/codegen/' -e '^libponyc/pass/timing.cc' | sort)
+runtime=$(cd "$src" && find libponyrt -name '*.c' | sort)
+compile() {
+  case "$1" in /*) path=$1 ;; *) path=$src/$1 ;; esac
+  case "$1" in
+    *.cc) c++ -std=gnu++17 -O1 -w $defs $incs -c "$path" -o "$2" ;;
+    *)    cc -std=gnu11 -O1 -w $defs $incs -c "$path" -o "$2" ;;
+  esac
+}
+mkdir -p "$work/rt"
+# Compile in parallel, a job a core.
+jobs=$(nproc 2>/dev/null || echo 2)
+n=0
+for f in $front libponyc/codegen/genname.c "$here/stubs.c"; do
+  echo "$f $work/obj/$n.o"; n=$((n + 1))
+done > "$work/list"
+for f in $runtime; do
+  echo "$f $work/rt/$n.o"; n=$((n + 1))
+done >> "$work/list"
+while read -r f o; do
+  compile "$f" "$o" &
+  while [ "$(jobs -r | wc -l)" -ge "$jobs" ]; do sleep 0.05; done
+done < "$work/list"
+wait
+ar rcs "$work/libponyrt.a" "$work"/rt/*.o
+c++ -o "$out" "$work"/obj/*.o "$work/libponyrt.a" -lpthread -ldl -latomic -lm
+echo "built $out (ponyc $version, front end only)"
