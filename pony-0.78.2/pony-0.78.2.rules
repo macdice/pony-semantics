@@ -2881,8 +2881,15 @@
     ─── Type-Blank
     (⊢ᵀ (nom x args) q '(unknown)))
   (rule
+    (source reverse-engineered "ponyc:pass/flatten.c:298" "ponyc:pass/flatten.c:309")
     (when (∈ (short-name x) (dom Δ)))
     (expect (if (null? args)) "type parameters can't have type arguments")
+    ;; A capability written on one can only be its constraint's.
+    (≡ k (node-part T cap))
+    (expect (if (or q (not k) (not (Δ (short-name x))) (= k (param-cap (short-name x)))))
+            "can't specify a capability on a type parameter that differs from the constraint")
+    (expect (if (or q (not k) (Δ (short-name x)) (= k ':any)))
+            "a type parameter with no constraint can only have #any as its capability")
     ─── Type-Param
     (⊢ᵀ (@ T (nom x args))
         q
@@ -10805,7 +10812,7 @@
                (filter (x _ d) ∈ tps
                  (or (not d)
                      (tree-mentions d (map (function first)
-                                           (member (find p ∈ tps (= (first p) x)) tps)))))))
+                                           (memq (find p ∈ tps (= (first p) x)) tps)))))))
     (≡ lost (filter n ∈ ns
               (and (any (_ T) ∈ (method-part m params)
                      (tree-mentions T (if (any (x _ d) ∈ tps (and (= x n) d))
@@ -14055,6 +14062,7 @@
               (annotation-problem a k (entity-part E annotations))))
     (expect (unless (and (= k 'type)
                          (∈ 'c_api (entity-part E annotations))
+                         (entity-part E alias)
                          (≠ (head (entity-part E alias)) 'nom)))
             "only type aliases for a single concrete type can be exported")
     (≡ exported (and (∈ 'c_api (entity-part E annotations))
