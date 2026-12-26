@@ -394,9 +394,16 @@ HEADER = ''';; %(name)s --- Pony's grammar, as ponyc parses it
 
 
 def git_commit(ponyc):
-    try:
-        return subprocess.check_output(['git', '-C', ponyc, 'rev-parse', '--short', 'HEAD'],
+    """ponyc's commit, if PONYC is a git checkout of its own (not, say, a
+    tarball unpacked inside some other repository, whose commit git would
+    give instead)."""
+    def git(*args):
+        return subprocess.check_output(['git', '-C', ponyc] + list(args),
                                        stderr=subprocess.DEVNULL).decode().strip()
+    try:
+        if os.path.realpath(git('rev-parse', '--show-toplevel')) != os.path.realpath(ponyc):
+            return 'unknown'
+        return git('rev-parse', '--short', 'HEAD')
     except (OSError, subprocess.CalledProcessError):
         return 'unknown'
 
