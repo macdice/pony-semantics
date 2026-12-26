@@ -24,6 +24,9 @@
 #             goals file here (make rules); with --ponyc, the trace
 #   schanks   ./run-tests (the rules engine, goals, trace if given,
 #             grammar, parser, checker, audit) and tools/spec-numbers
+#   cl-shanks make (with SBCL, or $SBCL) and ./run-tests: the conformance
+#             suite's errors as Shanks gives them, its programs, and the
+#             arithmetic it compiles against the numbers file's rules
 #   others    nothing yet: add a recipe below
 #
 # Exit status 1 if any check fails.
@@ -104,6 +107,11 @@ case $name in
     fi
     step "run-tests" bash -c "cd '$work' && ./run-tests"
     step "numbers file against the interpreter" bash -c "cd '$work' && tools/spec-numbers | tail -1 | grep -q ' 0 differ'"
+    ;;
+  cl-shanks)
+    # A build has its own directory in it, so make one here.
+    step "make" bash -c "make -s -C '$work' clean && make -C '$work' build/cl-shanks > '$work/build.log' 2>&1 || { tail -20 '$work/build.log'; exit 1; }"
+    step "run-tests" bash -c "cd '$work' && ./run-tests"
     ;;
   *)
     echo "check-with: no checks for $name yet (see the end of tools/check-with)" >&2
