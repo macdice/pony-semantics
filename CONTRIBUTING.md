@@ -28,6 +28,10 @@ in the release's `.divergences` file).
    the trace, compares its checker and the goals with Shanks's answers,
    parses with the grammar, and audits the rules.
 
+   A change to `.trees`, or to a parser, is checked by `tools/check-trees`
+   on the trees an implementation makes, written as `tree-format-1.md`
+   says.
+
 3. Continuous integration (`.github/workflows/check.yml`) does the same
    for every push and pull request, for each implementation with a
    public repository and a pinned commit.

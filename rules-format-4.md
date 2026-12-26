@@ -516,8 +516,11 @@ checking are checked).  The operation
 
 ## The program
 
-Rules read the parse tree through a few primitive operations that
-every checker implementation provides, rather than one operation per question about it.
+The trees the rules match, such as `(call f args named)`, are those a
+release's `.trees` file lists; `tree-format-1.md` describes it.  Beside
+matching them, rules read the parse tree through a few primitive
+operations that every checker implementation provides, rather than one
+operation per question about it.
 `method-part` and `entity-part` give the parts of a method or type
 definition as the program writes them (their docs list the parts);
 `node-part` gives what the parser recorded about an expression beyond

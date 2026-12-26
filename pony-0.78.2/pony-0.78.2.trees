@@ -1,0 +1,380 @@
+;; -*- mode: lisp-data; coding: utf-8 -*-
+;; The trees that the type rules match, and how each comes from ponyc's.
+;;
+;; tree-format-1.md beside this directory describes the form of this file
+;; and what holds for all the trees.  The .grammar file gives ponyc's
+;; tree, whose nodes and children the (from ...) entries name; the .rules
+;; file uses these.  tools/check-trees checks an implementation's trees
+;; against this file.  Written by hand from what Shanks's parser makes,
+;; and checked with Shanks's and cl-shanks's trees for ponyc's tests, its
+;; packages and hoof.
+
+(format 1)
+(pony "0.78.2")
+
+;;; Expressions, and patterns, which are expressions
+
+(sort expr
+  "An expression, or a pattern of a match: a node, or nil for none.  Nil
+   is also an empty sequence, and what is left of one whose syntax is
+   wrong.")
+
+(tree expr (seq . ES)
+  "The expressions ES in turn, two or more: a sequence of one is that one
+   alone, and of none is nil.  (seq) is an empty body where one is needed,
+   as that of the constructor ponyc adds.  Semicolons leave nothing."
+  (ES (list expr))
+  (from (TK_SEQ (ES each))))
+(tree expr (lit V)
+  "A number or a Bool; a character is its number.  A - written before a
+   number is part of it, so -1 is (lit -1)."
+  (V (or integer float boolean))
+  (from (TK_TRUE) (TK_FALSE) (TK_INT (V value)) (TK_FLOAT (V value))))
+(tree expr (str S)
+  "A string literal, its escapes and indentation dealt with."
+  (S string)
+  (from (TK_STRING (S value))))
+(tree expr (loc LINE)
+  "__loc."
+  (LINE integer)
+  (from (TK_LOCATION (LINE line))))
+(tree expr (this) "this." (from (TK_THIS)))
+(tree expr (dontcare)
+  "_, and the pattern of a case that has none."
+  (from (TK_REFERENCE)))
+(tree expr (ref X)
+  "A name that isn't spelt as a type's: a local, a field or a method."
+  (X name)
+  (from (TK_REFERENCE (X 0))))
+(tree expr (typeref T)
+  "A name spelt as a type's (a capital first, or after one _), used as a
+   value.  P.Foo, where P is an alias a use command gives a package, is
+   one name, P.Foo; type arguments go in T."
+  (T nom)
+  (from (TK_REFERENCE) (TK_DOT) (TK_QUALIFY)))
+(tree expr (dot E X TARGS)
+  "E.X, with type arguments if written: E.X[A].  X[A] alone, X not a
+   type's name, is this.X[A]."
+  (E expr) (X name) (TARGS (list type))
+  (from (TK_DOT (E 0) (X 1)) (TK_QUALIFY (TARGS 1))))
+(tree expr (call F ARGS NAMED)
+  "F called with ARGS, and NAMED after where."
+  (F expr) (ARGS (list expr)) (NAMED (list named))
+  (from (TK_CALL (F 0) (ARGS 1) (NAMED 2)))
+  (parts call-partial line sendable-args target))
+(tree expr (chain E X TARGS ARGS NAMED)
+  "E.>X[TARGS](ARGS where NAMED), the call and type arguments part of it."
+  (E expr) (X name) (TARGS (list type)) (ARGS (list expr)) (NAMED (list named))
+  (from (TK_CHAIN (E 0) (X 1)) (TK_QUALIFY (TARGS 1)) (TK_CALL (ARGS 1) (NAMED 2)))
+  (parts call-partial sendable-args target))
+(tree expr (papp E X TARGS ARGS NAMED)
+  "E~X[TARGS](ARGS where NAMED), a partial application, as chain."
+  (E expr) (X name) (TARGS (list type)) (ARGS (list expr)) (NAMED (list named))
+  (from (TK_TILDE (E 0) (X 1)) (TK_QUALIFY (TARGS 1)) (TK_CALL (ARGS 1) (NAMED 2))))
+(tree expr (binop OP L R)
+  "L OP R.  OP is as written, with its ? if partial: +, +~, +?, and, is.
+   Not = or as, which have their own."
+  (OP name) (L expr) (R expr)
+  (from (TK_PLUS (L 0) (R 1)) (TK_MINUS (L 0) (R 1)) (TK_MULTIPLY (L 0) (R 1)) (TK_DIVIDE (L 0) (R 1))
+        (TK_REM (L 0) (R 1)) (TK_MOD (L 0) (R 1)) (TK_PLUS_TILDE (L 0) (R 1)) (TK_MINUS_TILDE (L 0) (R 1))
+        (TK_MULTIPLY_TILDE (L 0) (R 1)) (TK_DIVIDE_TILDE (L 0) (R 1)) (TK_REM_TILDE (L 0) (R 1))
+        (TK_MOD_TILDE (L 0) (R 1)) (TK_LSHIFT (L 0) (R 1)) (TK_RSHIFT (L 0) (R 1))
+        (TK_LSHIFT_TILDE (L 0) (R 1)) (TK_RSHIFT_TILDE (L 0) (R 1)) (TK_EQ (L 0) (R 1)) (TK_NE (L 0) (R 1))
+        (TK_LT (L 0) (R 1)) (TK_LE (L 0) (R 1)) (TK_GE (L 0) (R 1)) (TK_GT (L 0) (R 1))
+        (TK_EQ_TILDE (L 0) (R 1)) (TK_NE_TILDE (L 0) (R 1)) (TK_LT_TILDE (L 0) (R 1)) (TK_LE_TILDE (L 0) (R 1))
+        (TK_GE_TILDE (L 0) (R 1)) (TK_GT_TILDE (L 0) (R 1)) (TK_AND (L 0) (R 1)) (TK_OR (L 0) (R 1))
+        (TK_XOR (L 0) (R 1)) (TK_IS (L 0) (R 1)) (TK_ISNT (L 0) (R 1))))
+(tree expr (unop OP E)
+  "OP E.  addressof is ponyc's TK_ADDRESS."
+  (OP (one-of not - -~ digestof addressof)) (E expr)
+  (from (TK_NOT (E 0)) (TK_UNARY_MINUS (E 0)) (TK_UNARY_MINUS_TILDE (E 0)) (TK_DIGESTOF (E 0)) (TK_ADDRESS (E 0))))
+(tree expr (assign L R)
+  "L = R."
+  (L expr) (R expr)
+  (from (TK_ASSIGN (L 0) (R 1))))
+(tree expr (as E T)
+  "E as T."
+  (E expr) (T type)
+  (from (TK_AS (E 0) (T 1))))
+(tree expr (tuple . ES)
+  "(E, E...)."
+  (ES (list expr))
+  (from (TK_TUPLE (ES each))))
+(tree expr (array T . ES)
+  "[as T: ES].  A lone sequence in parentheses is one element."
+  (T (maybe type)) (ES (list expr))
+  (from (TK_ARRAY (T 0) (ES 1))))
+(tree expr (object E)
+  "An object literal, E its class (an actor, if it has a behaviour), named
+   $objectN: see entity."
+  (E entity)
+  (from (TK_OBJECT)))
+(tree expr (lambda PS CS RET BODY)
+  "A lambda {(PS)(CS): RET => BODY}, or a bare one, @{...}."
+  (PS (list lambda-param)) (CS (list capture)) (RET (maybe type)) (BODY expr)
+  (from (TK_LAMBDA (PS 3) (CS 4) (RET 5) (BODY 7)) (TK_BARELAMBDA (PS 3) (CS 4) (RET 5) (BODY 7)))
+  (parts cap object-cap partial bare tparams))
+(tree expr (ffi F ARGS RET)
+  "@F[RET](ARGS)."
+  (F string) (ARGS (list expr)) (RET (maybe type))
+  (from (TK_FFICALL (F 0) (ARGS 2) (RET 1)))
+  (parts declarations))
+(tree expr (let X T)
+  "let X: T, a local, or a capture in a pattern.  (TK_MATCH_CAPTURE is
+   $let, which only ponyc's tests may write.)"
+  (X name) (T (maybe type))
+  (from (TK_LET (X 0) (T 1)) (TK_MATCH_CAPTURE (X 0) (T 1))))
+(tree expr (var X T)
+  "var X: T, as let."
+  (X name) (T (maybe type))
+  (from (TK_VAR (X 0) (T 1))))
+(tree expr (if CS E)
+  "if, with a clause for it and for each elseif, ponyc's nested in the
+   else of the one before; E the last else."
+  (CS (list clause)) (E expr)
+  (from (TK_IF (E 2))))
+(tree expr (ifdef C B E)
+  "ifdef C then B else E; an elseif is an ifdef in E.  C is made of (ref
+   FLAG), (str FLAG), and binop and unop with and, or and not."
+  (C expr) (B expr) (E expr)
+  (from (TK_IFDEF (C 0) (B 1) (E 2))))
+(tree expr (iftype CS E)
+  "iftype, its clauses gathered as if's."
+  (CS (list iftype-clause)) (E expr)
+  (from (TK_IFTYPE_SET (E 1))))
+(tree expr (match E CS ELSE)
+  "match E."
+  (E expr) (CS (list case)) (ELSE expr)
+  (from (TK_MATCH (E 0) (CS 1) (ELSE 2)))
+  (parts annotations))
+(tree expr (while C B E)
+  "while C do B else E."
+  (C expr) (B expr) (E expr)
+  (from (TK_WHILE (C 0) (B 1) (E 2))))
+(tree expr (repeat B C E)
+  "repeat B until C else E."
+  (B expr) (C expr) (E expr)
+  (from (TK_REPEAT (B 0) (C 1) (E 2))))
+(tree expr (for XS IT B E)
+  "for XS in IT do B else E, not yet the while ponyc's sugar makes it."
+  (XS names) (IT expr) (B expr) (E expr)
+  (from (TK_FOR (XS 0) (IT 1) (B 2) (E 3))))
+(tree expr (with BS B)
+  "with BS do B, not yet the try ponyc's sugar makes it."
+  (BS (list binding)) (B expr)
+  (from (TK_WITH (BS 0) (B 1))))
+(tree expr (try B E THEN)
+  "try B else E then THEN."
+  (B expr) (E expr) (THEN expr)
+  (from (TK_TRY (B 0) (E 1) (THEN 2))))
+(tree expr (recover E)
+  "recover E."
+  (E expr)
+  (from (TK_RECOVER (E 1)))
+  (parts cap))
+(tree expr (consume E)
+  "consume E."
+  (E expr)
+  (from (TK_CONSUME (E 1)))
+  (parts cap))
+(tree expr (return E) "return E." (E expr) (from (TK_RETURN (E 0))))
+(tree expr (break E) "break E." (E expr) (from (TK_BREAK (E 0))))
+(tree expr (continue) "continue." (from (TK_CONTINUE)))
+(tree expr (error)
+  "error; also compile_intrinsic and compile_error, told apart by the part
+   intrinsic."
+  (from (TK_ERROR) (TK_COMPILE_INTRINSIC) (TK_COMPILE_ERROR))
+  (parts intrinsic))
+
+;;; Parts of expressions
+
+(sort named "A named argument.")
+(tree named (X . E)
+  "X = E."
+  (X name) (E expr)
+  (from (TK_NAMEDARG (X 0) (E 1))))
+
+(sort clause "One of an if's.")
+(tree clause (C . B)
+  "The condition C and the body B."
+  (C expr) (B expr)
+  (from (TK_IF (C 0) (B 1))))
+
+(sort iftype-clause "One of an iftype's.")
+(tree iftype-clause (G . B)
+  "The body B, where G holds."
+  (G guard) (B expr)
+  (from (TK_IFTYPE (B 2))))
+
+(sort case "One of a match's.")
+(tree case (P G B)
+  "| P if G => B.  A case with no body has that of the next that has one,
+   the same node."
+  (P expr) (G expr) (B expr)
+  (from (TK_CASE (P 0) (G 1) (B 2))))
+
+(sort binding "One of a with's.")
+(tree binding (XS . E)
+  "XS = E."
+  (XS names) (E expr)
+  (from (TK_SEQ (XS 0) (E 1)))
+  (parts hygienic))
+
+(sort names "What a for or a with binds: a name, or for a tuple a list of names, or of more lists.")
+(tree names X "One." (X name) (from (TK_LET (X 0))))
+(tree names XS "A tuple of them." (XS (list names)) (from (TK_TUPLE (XS each))))
+
+(sort lambda-param "A lambda's parameter.")
+(tree lambda-param (X T E)
+  "X: T = E, the type perhaps left to be inferred."
+  (X name) (T (maybe type)) (E expr)
+  (from (TK_PARAM (X 0) (T 1) (E 2))))
+
+(sort capture "One of a lambda's captures.")
+(tree capture (X T E)
+  "X: T = E, or X alone."
+  (X name) (T (maybe type)) (E expr)
+  (from (TK_LAMBDACAPTURE (X 0) (T 1) (E 2)))
+  (parts line))
+
+;;; Types, as written
+
+(sort type "A type as the program writes it; resolve (⊢ᵀ) gives what it means, one of the .rules file's terms.")
+(sort nom "A type that is a name.")
+(tree nom (nom X TARGS)
+  "X[TARGS], X with its package's alias if it has one: P.Foo."
+  (X name) (TARGS (list type))
+  (from (TK_NOMINAL (X 1) (TARGS 2)))
+  (parts cap eph))
+(tree type T "A name." (T nom))
+(tree type (union . TS)
+  "T | T..., flat: a union on the left, not in parentheses, is spread."
+  (TS (list type))
+  (from (TK_UNIONTYPE)))
+(tree type (isect . TS)
+  "T & T..., as union."
+  (TS (list type))
+  (from (TK_ISECTTYPE)))
+(tree type (ttuple . TS)
+  "(T, T...).  The type it means is a tuple."
+  (TS (list type))
+  (from (TK_TUPLETYPE (TS each))))
+(tree type (arrow L R)
+  "L->R."
+  (L type) (R type)
+  (from (TK_ARROW (L 0) (R 1))))
+(tree type (thistype) "this, at an arrow's side." (from (TK_THISTYPE)))
+(tree type (cap K)
+  "A capability alone, as at an arrow's left: box->T."
+  (K string)
+  (from (TK_ISO) (TK_TRN) (TK_REF) (TK_VAL) (TK_BOX) (TK_TAG)))
+(tree type (lambdatype TS RET)
+  "{(TS): RET}, or bare, @{...}."
+  (TS (list type)) (RET (maybe type))
+  (from (TK_LAMBDATYPE (TS 3) (RET 4)) (TK_BARELAMBDATYPE (TS 3) (RET 4)))
+  (parts cap eph bare entity))
+
+;;; Definitions
+
+(sort tparam "A type parameter.")
+(tree tparam (X T D)
+  "X: T = D, T its constraint."
+  (X name) (T (maybe type)) (D (maybe type))
+  (from (TK_TYPEPARAM (X 0) (T 1) (D 2))))
+
+(sort param "A method's parameter.")
+(tree param (X T E)
+  "X: T = E."
+  (X name) (T type) (E expr)
+  (from (TK_PARAM (X 0) (T 1) (E 2))))
+
+(sort field "A field.")
+(tree field (K X T E)
+  "K X: T = E."
+  (K (one-of var let embed)) (X name) (T type) (E expr)
+  (from (TK_FVAR (X 0) (T 1) (E 2)) (TK_FLET (X 0) (T 1) (E 2)) (TK_EMBED (X 0) (T 1) (E 2))))
+
+(sort guard "What an iftype clause or a method's iftype guard asks.")
+(tree guard (sub S T)
+  "S <: T."
+  (S type) (T type)
+  (from (TK_IFTYPE (S 0) (T 1)) (TK_IFTYPEGUARD (S 0) (T 1))))
+(tree guard (and G H)
+  "Both; of more, (and (and G1 G2) G3)."
+  (G guard) (H guard)
+  (from (TK_IFTYPEGUARD_AND)))
+(tree guard (or G H)
+  "Either, as and."
+  (G guard) (H guard)
+  (from (TK_IFTYPEGUARD_OR)))
+
+(sort use "A use command, but for one of an FFI function.")
+(tree use (URI ALIAS C LINE)
+  "use ALIAS = URI if C."
+  (URI string) (ALIAS (maybe string)) (C expr) (LINE integer)
+  (from (TK_USE (URI 1) (ALIAS 0) (C 2) (LINE line))))
+
+(sort ffi-declaration "A use command that declares an FFI function; ffi-declaration (⊢ᶠᵈ) takes one.")
+(tree ffi-declaration (F RET TS VARIADIC PACKAGE LINE C)
+  "use @F[RET](TS) if C, its parameters' names left out; VARIADIC, whether ... ends them."
+  (F string) (RET (maybe type)) (TS (list type)) (VARIADIC boolean) (PACKAGE string) (LINE integer) (C expr)
+  (from (TK_FFIDECL (F 0) (RET 1) (TS 2) (LINE line)) (TK_USE (C 2))))
+
+;; Definitions are values of the implementation's own, not lists: the rules
+;; read their parts with entity-part and method-part, which the .rules file
+;; describes.  These are the parts that hold trees, and what the rest are.
+(record entity
+  "A type definition, an object literal's class, or the interface that a
+   lambda type means."
+  (kind (one-of class actor primitive struct trait interface type)) (name name) (tparams (list tparam))
+  (provides (list type)) (fields (list field)) (methods (list method)) (alias (maybe type)) (cap (maybe name))
+  (annotations (list name))
+  (from (TK_CLASS (name 0) (tparams 1) (cap 2) (provides 3) (fields 4) (methods 4))
+        (TK_ACTOR (name 0) (tparams 1) (cap 2) (provides 3) (fields 4) (methods 4))
+        (TK_PRIMITIVE (name 0) (tparams 1) (cap 2) (provides 3) (fields 4) (methods 4))
+        (TK_STRUCT (name 0) (tparams 1) (cap 2) (provides 3) (fields 4) (methods 4))
+        (TK_TRAIT (name 0) (tparams 1) (cap 2) (provides 3) (fields 4) (methods 4))
+        (TK_INTERFACE (name 0) (tparams 1) (cap 2) (provides 3) (fields 4) (methods 4))
+        (TK_TYPE (name 0) (tparams 1) (cap 2) (alias 3))
+        (TK_OBJECT (cap 0) (provides 1) (fields 2) (methods 2))
+        (TK_LAMBDATYPE) (TK_BARELAMBDATYPE)))
+(record method
+  "A method.  Bare is written with @ where the capability would be."
+  (kind (one-of fun be new)) (name name) (cap (maybe name)) (bare boolean) (tparams (list tparam)) (params (list param))
+  (ret (maybe type)) (partial boolean) (guard (maybe guard)) (body expr) (annotations (list name))
+  (from (TK_FUN (cap 0) (bare 0) (name 1) (tparams 2) (params 3) (ret 4) (guard 5) (partial 6) (body 7))
+        (TK_BE (cap 0) (bare 0) (name 1) (tparams 2) (params 3) (ret 4) (guard 5) (partial 6) (body 7))
+        (TK_NEW (cap 0) (bare 0) (name 1) (tparams 2) (params 3) (ret 4) (guard 5) (partial 6) (body 7))))
+(record module
+  "A file."
+  (uses (list use)) (ffi (list ffi-declaration)) (entities (list entity))
+  (from (TK_FILE)))
+
+;;; Parts: what node-part gives of a node beyond its shape
+
+(part cap
+  "The capability written on it: consume iso x, recover val ..., a lambda's
+   receiver's, a type's."
+  (maybe name)
+  (from (TK_CONSUME 0) (TK_RECOVER 0) (TK_LAMBDA 0) (TK_BARELAMBDA 0) (TK_NOMINAL 3) (TK_LAMBDATYPE 6) (TK_BARELAMBDATYPE 6)))
+(part eph
+  "^ or ! after a type."
+  (maybe name)
+  (from (TK_NOMINAL 4) (TK_LAMBDATYPE 7) (TK_BARELAMBDATYPE 7)))
+(part object-cap "The capability after a lambda's closing brace." (maybe name) (from (TK_LAMBDA 8) (TK_BARELAMBDA 8)))
+(part partial "Whether a lambda has a ?." boolean (from (TK_LAMBDA 6) (TK_BARELAMBDA 6)))
+(part tparams "A lambda's type parameters." (list tparam) (from (TK_LAMBDA 2) (TK_BARELAMBDA 2)))
+(part bare "Whether a lambda or lambda type is bare." boolean (from (TK_BARELAMBDA) (TK_BARELAMBDATYPE)))
+(part call-partial "Whether a call has a ?." boolean (from (TK_CALL 3)))
+(part intrinsic "Which of compile_intrinsic and compile_error an error node is." (maybe (one-of intrinsic compile-error)))
+(part annotations "The names annotated on it." (list name))
+(part line
+  "The line it is on: for any expression that is a statement of a body,
+   that of its first token; else, for a call or a capture, that of the
+   node's own token; else nil."
+  (maybe integer))
+(part hygienic "The hidden name ponyc's sugar gives a with's binding: see tree-format-1.md." string)
+(part entity "The interface a lambda type means, but for one with type parameters of its own." (maybe entity))
+(part declarations "An FFI call's function's declarations in its package." (list any))
+(part sendable-args "Set by note, while checking." boolean)
+(part target "Set by note, while checking." any)

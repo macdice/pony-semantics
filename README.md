@@ -25,6 +25,7 @@ Not tied to a release of Pony:
 | `rules-format-4.md` | The rules files' format, version 4: the forms, patterns, premises and expressions, Γ's record, the terms, and what changed from version 3 |
 | `rules-format-3.md` | Version 3, of which version 4 is an abbreviation |
 | `grammar-format-1.md` | The grammar files' format, version 1: the token tables, the productions and their items, each one of ponyc's parser macros |
+| `tree-format-1.md` | The tree files' format, version 1, and what holds for all the trees the type rules match: how they differ from ponyc's, the names the parser makes, how to write one down |
 | `explanations-format-1.md` | How a checker explains an error, as data: the rule and premise that failed, the bindings, the goals being proved, and what the premise's judgments found |
 
 ## The files of a release
@@ -38,6 +39,7 @@ check them:
 | `.rules` | The type checker's judgments, rules, tables and operations |
 | `.goals` | An implementation's answer to every goal of the judgments that need no operations, for others to check themselves against |
 | `.grammar` | ponyc's tokens and parser productions, made by machine from its `lexer.c` and `parser.c`; not to be edited |
+| `.trees` | The trees the type rules match, the shape of each, and the nodes of ponyc's tree it comes from |
 | `.coverage` | What none of ponyc's unit-test programs takes or applies in the grammar and the rules |
 | `.trace` | The operations called while checking ponyc's tests, with their answers: made by `tools/check-with`, not kept here (see Using these files) |
 | `.errors` | Every message ponyc can report, with its pass and the tests that expect it |
@@ -74,6 +76,7 @@ one implementation:
 | `tools/check-with` | Checks this working tree with an implementation, at the commit `tools/implementations` pins or a checkout of your own |
 | `tools/implementations` | The implementations, their repositories and pinned commits |
 | `tools/ponyc-grammar` | Makes `pony-VERSION.grammar` from ponyc's `lexer.c` and `parser.c` |
+| `tools/check-trees` | Checks trees that an implementation's parser made against `.trees`, or compares those of two implementations |
 | `tools/extract-ponyc-tests` | Extracts the programs and expectations of ponyc's own tests (`test/libponyc`) |
 | `tools/conformance` | Makes a release's conformance corpus and manifest, or scores a checker against them |
 | `tools/ponyc-front/` | Builds ponyc's front end without LLVM, and runs ponyc's tests or programs through it |
@@ -180,6 +183,9 @@ these files.  Each file declares the operations a host gives:
 answers from `numbers`).
 
 ## The trees
+
+The type rules match trees of their own, simpler than ponyc's, which
+`tree-format-1.md` and each release's `.trees` file describe.
 
 `syntax` and `eval` are written over ponyc's own trees, as
 `ponyc --pass=parse --ast` and `ponyc --pass=expr --ast` print them, so

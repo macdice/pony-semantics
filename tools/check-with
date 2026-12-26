@@ -26,7 +26,8 @@
 #             grammar, parser, checker, audit) and tools/spec-numbers
 #   cl-shanks make (with SBCL, or $SBCL) and ./run-tests: the conformance
 #             suite's errors as Shanks gives them, its programs, and the
-#             arithmetic it compiles against the numbers file's rules
+#             arithmetic it compiles against the numbers file's rules;
+#             and its trees, against the .trees file
 #   others    nothing yet: add a recipe below
 #
 # Exit status 1 if any check fails.
@@ -114,6 +115,9 @@ case $name in
     # A build has its own directory in it, so make one here.
     step "make" bash -c "make -s -C '$work' clean && make -C '$work' build/cl-shanks > '$work/build.log' 2>&1 || { tail -20 '$work/build.log'; exit 1; }"
     step "run-tests" bash -c "cd '$work' && ./run-tests"
+    step "its trees are as $release.trees says" bash -c "cd '$work' &&
+      find spec/$release/conformance packages -name '*.pony' -type f | sort | xargs build/cl-shanks --trees > trees &&
+      '$here/tools/check-trees' trees"
     ;;
   *)
     echo "check-with: no checks for $name yet (see the end of tools/check-with)" >&2

@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""Check trees an implementation made against a release's .trees file.
+
+Usage: tools/check-trees [--release pony-VERSION] TREES...
+       tools/check-trees --compare TREES1 TREES2
+
+Each TREES file has (file NAME (module ...)) forms, as tree-format-1.md
+says to write them.  Reports each value that isn't of the shape its place
+wants, and at the end the forms the files never have, as a measure of
+what was checked.  --compare says which files' trees differ in two such
+files, made by two implementations, and where first.
+
+Exit status 1 if anything is wrong or differs.
+"""
+
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.setrecursionlimit(100000)
+TOKEN = re.compile(r'''\s+|;[^\n]*|(?P<str>"(?:[^"\\]|\\.)*")|(?P<bar>\|[^|]*\|)|(?P<p>[()'])|(?P<atom>[^\s()"';|]+)''', re.S)
+ESCAPES = {'n': '\n', 't': '\t'}
+
+
+def unescape(m):
+    return chr(int(m[1], 16)) if m[1] else ESCAPES.get(m[2], m[2])
+
+
+class Sym(str):
+    """A symbol, so as not to be a string; nil is None, and t is True."""
+    __slots__ = ()
+
+
+class Pair:
+    """A dotted list: its elements, and what is after the dot."""
+    def __init__(self, items, tail):
+        self.items, self.tail = items, tail
+
+    def __eq__(self, other):
+        return isinstance(other, Pair) and (self.items, self.tail) == (other.items, other.tail)
+
+    __hash__ = None
+
+
+def cons(items, tail):
+    """A list written with a dot, as the list it is if that is one."""
+    if isinstance(tail, list):
+        return items + tail
+    if isinstance(tail, Pair):
+        return Pair(items + tail.items, tail.tail)
+    return Pair(items, tail) if tail is not None else items
+
+
+def read(text):
+    stack, i = [[]], 0
+    while i < len(text):
+        m = TOKEN.match(text, i)
+        if not m:
+            raise ValueError('line %d: unreadable' % (text.count('\n', 0, i) + 1))
+        i = m.end()
+        if m['str'] is not None:
+            stack[-1].append(re.sub(r'\\(?:x([0-9a-f]{2})|(.))', unescape, m['str'][1:-1], flags=re.S))
+        elif m['bar'] is not None:
+            stack[-1].append(Sym(m['bar'][1:-1]))
+        elif m['p'] == '(':
+            stack.append([])
+        elif m['p'] == ')':
+            x = stack.pop()
+            if not stack:
+                raise ValueError('line %d: a ) with nothing open' % (text.count('\n', 0, i) + 1))
+            if len(x) > 2 and x[-2] == '.' and isinstance(x[-2], Sym):
+                x = cons(x[:-2], x[-1])
+            stack[-1].append(x if x != [] else None)
+        elif m['atom'] is not None:
+            a = m['atom']
+            if re.fullmatch(r'[-+]?\d+', a):
+                stack[-1].append(int(a))
+            elif re.fullmatch(r'[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?', a):
+                stack[-1].append(float(a))
+            else:
+                stack[-1].append({'nil': None, 't': True}.get(a, Sym(a)))
+    if len(stack) > 1:
+        raise ValueError('a form is never closed')
+    return stack[0]
+
+
+def is_sym(x):
+    return isinstance(x, Sym)
+
+
+def is_field(x):
+    return is_sym(x) and re.fullmatch(r"[A-Z][A-Z0-9-]*", x) is not None
+
+
+def show(x):
+    if x is None:
+        return 'nil'
+    if x is True:
+        return 't'
+    if is_sym(x):
+        return '|%s|' % x if "'" in x or x in ('nil', 't') else x
+    if isinstance(x, str):
+        return '"%s"' % x
+    if isinstance(x, list):
+        return '(%s)' % ' '.join(map(show, x))
+    if isinstance(x, Pair):
+        return '(%s . %s)' % (' '.join(map(show, x.items)), show(x.tail))
+    return repr(x)
+
+
+def short(x, n=90):
+    s = show(x)
+    return s if len(s) <= n else s[:n - 3] + '...'
+
+
+class Schema:
+    def __init__(self, path):
+        self.sorts, self.records, self.parts = {}, {}, {}
+        self.problems, self.seen = [], {}
+        for f in read(open(path, encoding='utf-8').read()):
+            if f[0] == 'sort':
+                self.sorts[f[1]] = []
+            elif f[0] == 'record':
+                self.records[f[1]] = [e for e in f[3:] if e[0] != 'from']
+            elif f[0] == 'part':
+                self.parts[f[1]] = f[3]
+            elif f[0] == 'tree':
+                fields = {e[0]: e[1] for e in f[4:] if is_field(e[0])}
+                parts = [p for e in f[4:] if e[0] == 'parts' for p in e[1:]]
+                if f[1] not in self.sorts:
+                    raise ValueError('no sort %s' % f[1])
+                self.sorts[f[1]].append((f[2], fields, parts))
+        self.check_itself()
+
+    def check_itself(self):
+        def shape(s, where):
+            if is_sym(s):
+                if s not in self.sorts and s not in self.records and \
+                   s not in ('name', 'string', 'integer', 'float', 'boolean', 'any'):
+                    raise ValueError('%s: no shape %s' % (where, s))
+            elif s[0] in ('maybe', 'list', 'or'):
+                for x in s[1:]:
+                    shape(x, where)
+            elif s[0] != 'one-of':
+                raise ValueError('%s: no shape %s' % (where, show(s)))
+        for name, trees in self.sorts.items():
+            if not trees:
+                raise ValueError('sort %s has no trees' % name)
+            for template, fields, parts in trees:
+                names = []
+
+                def walk(t):
+                    if is_field(t):
+                        names.append(t)
+                    for x in t if isinstance(t, list) else t.items + [t.tail] if isinstance(t, Pair) else []:
+                        walk(x)
+                walk(template)
+                if sorted(names) != sorted(fields):
+                    raise ValueError('%s: fields %s, but shapes for %s' % (show(template), names, list(fields)))
+                for s in fields.values():
+                    shape(s, show(template))
+                for p in parts:
+                    if p not in self.parts:
+                        raise ValueError('%s: no part %s' % (show(template), p))
+        for name, parts in self.records.items():
+            for p in parts:
+                shape(p[1], name)
+        for name, s in self.parts.items():
+            shape(s, name)
+
+    def fits(self, x, s):
+        """Why X isn't of shape S: (REASON, how deep it was found), or None."""
+        if is_sym(s):
+            if s == 'name':
+                return None if is_sym(x) else ('not a name: ' + short(x), 0)
+            if s == 'string':
+                return None if isinstance(x, str) and not is_sym(x) else ('not a string: ' + short(x), 0)
+            if s == 'integer':
+                return None if type(x) is int else ('not an integer: ' + short(x), 0)
+            if s == 'float':
+                return None if type(x) is float else ('not a float: ' + short(x), 0)
+            if s == 'boolean':
+                return None if x is None or x is True else ('not t or nil: ' + short(x), 0)
+            if s == 'any':
+                return None
+            if s in self.records:
+                return self.record(x, s)
+            if s == 'expr' and x is None:
+                return None
+            return self.best(x, [lambda t=t: self.tree(x, s, t) for t in self.sorts[s]], s)
+        if s[0] == 'maybe':
+            return None if x is None else self.fits(x, s[1])
+        if s[0] == 'or':
+            return self.best(x, [lambda a=a: self.fits(x, a) for a in s[1:]], show(s))
+        if s[0] == 'one-of':
+            return None if is_sym(x) and x in s[1:] else ('not one of %s: %s' % (' '.join(s[1:]), short(x)), 0)
+        if x is None:
+            return None
+        if not isinstance(x, list):
+            return ('not a list: ' + short(x), 0)
+        for e in x:
+            r = self.fits(e, s[1])
+            if r:
+                return (r[0], r[1] + 1)
+        return None
+
+    def best(self, x, tries, what):
+        worst = None
+        for t in tries:
+            r = t()
+            if r is None:
+                return None
+            if worst is None or r[1] > worst[1]:
+                worst = r
+        return worst if worst[1] > 0 else ('no %s: %s' % (what, short(x)), 0)
+
+    def tree(self, x, sort, form):
+        template, fields, _ = form
+        found = {}
+        if not self.match(template, x, found):
+            return ('', 0)
+        for f, s in fields.items():
+            r = self.fits(found[f], s)
+            if r:
+                return ('%s, in %s' % (r[0], show(template)) if r[1] == 0 else r[0], r[1] + 1)
+        key = (sort, show(template))
+        self.seen[key] = self.seen.get(key, 0) + 1
+        return None
+
+    def match(self, t, x, found):
+        if is_field(t):
+            found[t] = x
+            return True
+        if is_sym(t):
+            return is_sym(x) and x == t
+        if isinstance(t, list):
+            return isinstance(x, list) and len(x) == len(t) and all(self.match(a, b, found) for a, b in zip(t, x))
+        n = len(t.items)
+        items = x if isinstance(x, list) else x.items if isinstance(x, Pair) else []
+        if len(items) < n or not all(self.match(a, b, found) for a, b in zip(t.items, items)):
+            return False
+        rest = items[n:]
+        if isinstance(x, Pair):
+            rest = Pair(rest, x.tail) if rest else x.tail
+        return self.match(t.tail, rest if rest != [] else None, found)
+
+    def record(self, x, name):
+        want = self.records[name]
+        if not (isinstance(x, list) and x[0] == name and is_sym(x[0]) and len(x) == len(want) + 1):
+            return ('no %s: %s' % (name, short(x)), 0)
+        for (part, s, *_), y in zip(want, x[1:]):
+            if not (isinstance(y, list) and y and y[0] == part):
+                return ('%s: %s where %s should be' % (name, short(y), part), 1)
+            value = (y[1:] or None) if isinstance(s, list) and s[0] == 'list' else y[1] if len(y) == 2 else y
+            r = self.fits(value, s)
+            if r:
+                return ('%s, in %s of %s' % (r[0], part, name) if r[1] == 0 else r[0], r[1] + 1)
+        key = (name, 'record')
+        self.seen[key] = self.seen.get(key, 0) + 1
+        return None
+
+
+def files(path):
+    return {f[1]: f[2] for f in read(open(path, encoding='utf-8').read())}
+
+
+def difference(a, b):
+    """The first place two trees differ, as (A, B), the smallest."""
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        for x, y in zip(a, b):
+            if not same(x, y):
+                return difference(x, y)
+    return a, b
+
+
+def same(a, b):
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, list):
+        return len(a) == len(b) and all(map(same, a, b))
+    if isinstance(a, Pair):
+        return same(a.items, b.items) and same(a.tail, b.tail)
+    return a == b
+
+
+def compare(p1, p2):
+    one, two = files(p1), files(p2)
+    bad = 0
+    for f in sorted(set(one) | set(two)):
+        if f not in one or f not in two:
+            print('%s: only in %s' % (f, p1 if f in one else p2))
+            bad += 1
+        elif not same(one[f], two[f]):
+            a, b = difference(one[f], two[f])
+            print('%s: %s\n  %s %s' % (f, short(a, 200), ' ' * len(f), short(b, 200)))
+            bad += 1
+    print('check-trees: %d files, %d differ' % (len(set(one) | set(two)), bad))
+    return 1 if bad else 0
+
+
+def main(argv):
+    args = argv[1:]
+    if args[:1] == ['--compare'] and len(args) == 3:
+        return compare(args[1], args[2])
+    release = None
+    if args[:1] == ['--release']:
+        release, args = args[1], args[2:]
+    if not args:
+        sys.exit(__doc__)
+    if release is None:
+        found = sorted(d for d in os.listdir(HERE) if d.startswith('pony-') and os.path.isdir(os.path.join(HERE, d)))
+        if len(found) != 1:
+            sys.exit('check-trees: say which release with --release (%s)' % ' '.join(found))
+        release = found[0]
+    schema = Schema(os.path.join(HERE, release, release + '.trees'))
+    n = bad = 0
+    for path in args:
+        for name, module in files(path).items():
+            n += 1
+            r = schema.fits(module, Sym('module'))
+            if r:
+                print('%s: %s' % (name, r[0]))
+                bad += 1
+    never = [show(t) + ('' if s == 'expr' else ' (%s)' % s)
+             for s, ts in schema.sorts.items() for t, _, _ in ts if (s, show(t)) not in schema.seen]
+    print('check-trees: %d files, %d not as %s.trees says' % (n, bad, release))
+    if never:
+        print('  never met: ' + ', '.join(never))
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

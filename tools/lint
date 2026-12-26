@@ -32,7 +32,7 @@ import sys
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEXP_SUFFIXES = ('.rules', '.grammar', '.goals', '.coverage', '.errors', '.platforms',
                  '.packages', '.conformance', '.divergences', '.numbers', '.syntax',
-                 '.eval', '.explanations')
+                 '.eval', '.explanations', '.trees')
 
 
 def read_forms(text):

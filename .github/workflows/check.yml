@@ -18,7 +18,7 @@ jobs:
       - run: tools/lint
       - name: The tools compile
         run: |
-          for f in tools/lint tools/conformance tools/ponyc-grammar tools/extract-ponyc-tests \
+          for f in tools/lint tools/conformance tools/ponyc-grammar tools/extract-ponyc-tests tools/check-trees \
                    tools/ponyc-front/run-cases tools/ponyc-front/extract-equiv; do
             python3 -c "import ast, sys; ast.parse(open(sys.argv[1]).read())" "$f"
           done
